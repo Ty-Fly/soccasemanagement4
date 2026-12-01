@@ -189,7 +189,7 @@ var app = builder.Build();
 // Alleen voor dev omgeving
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi().allowAnonymous();
+    app.MapOpenApi().AllowAnonymous();
     app.UseSwagger();
     app.UseSwaggerUI();
     app.MapDevTokenEndpoint();
