@@ -226,7 +226,7 @@ export default function AlertsPage() {
                       <td><span className="tenant-cell"><TenantLogo tenant={t} size="sm" />{a.tenantName}</span></td>
                       <td>
                         <div className="title-cell">{a.alertType}</div>
-                        <div className="small muted">#{a.id} {a.className}, {a.observables?.slice(0, 2).map((o) => o.value).join(', ')}</div>
+                        <div className="small muted">#{a.id}{a.className ? ` ${a.className}` : ''}{a.observables?.length ? `, ${a.observables.slice(0, 2).map((o) => o.value).join(', ')}` : ''}</div>
                       </td>
                       <td>{a.source}</td>
                       <td className="num" title={new Date(a.createdAt).toLocaleString('nl-NL')}>{timeAgo(a.createdAt)}</td>
