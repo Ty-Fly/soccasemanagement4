@@ -18,6 +18,13 @@ variable with at least 32 UTF-8 bytes. The issuer and audience are set in
 restarts and API instances. Apply the database migration with
 `dotnet ef database update` before using registration.
 
+### Authorization
+Endpoints require an authenticated user by default. Registration, registration
+verification, and login are intentionally anonymous so users can obtain a token.
+Alert and case operations, plus the SignalR hub, are limited to Analyst,
+SecurityEngineer, Manager, and AccountManager roles. Handover report endpoints
+are limited to Manager. Assign roles to provisioned users in the database.
+
 ### Setup
 To setup the C# backend, use the commands below to install the packages of the application.
 ```

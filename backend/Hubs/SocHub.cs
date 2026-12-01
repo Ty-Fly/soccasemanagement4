@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace backend.Hubs;
 
-[Authorize]
+[Authorize(Policy = "EmployeeOnly")]
 public sealed class SocHub : Hub
 {
     public const string EmployeesGroup = "employees";
