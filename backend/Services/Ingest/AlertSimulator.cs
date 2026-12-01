@@ -10,7 +10,9 @@ namespace backend.Services.Ingest;
 /// US-05/US-06 (alleen Development): bootst de SIEM/EDR van de klanten na.
 /// Maakt om de paar seconden een alert aan via dezelfde IngestService als POST /api/ingest/alerts.
 /// De alert wordt dus echt opgeslagen en gaat via SignalR (AlertReceived) naar het dashboard.
-/// Aan/uit en tempo: "AlertSimulator" in appsettings.Development.json.
+/// Aan/uit, tempo en maximum: "AlertSimulator" in appsettings.Development.json.
+/// Aanzetten voor jezelf (niet voor het hele team):
+///   (in de map backend) dotnet user-secrets set "AlertSimulator:Enabled" "true"
 /// </summary>
 public sealed class AlertSimulator(
     IServiceScopeFactory scopeFactory,
@@ -60,6 +62,11 @@ public sealed class AlertSimulator(
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<SocDbContext>();
         var ingest = scope.ServiceProvider.GetRequiredService<IIngestService>();
+
+        // Niet eindeloos doorgroeien: pauzeren zolang er al genoeg open alerts zijn
+        var maxOpen = config.GetValue("AlertSimulator:MaxOpenAlerts", 200);
+        if (await db.Alerts.CountAsync(a => a.Status == Alert.AlertStatus.Open, ct) >= maxOpen)
+            return;
 
         // De actieve API-keys zijn de "bronnen": klant en bronnaam komen daaruit, net als bij de echte API
         var sources = await db.IngestApiKeys

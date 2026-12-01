@@ -76,6 +76,11 @@ builder.Services.AddScoped<ITimelineService, TimelineService>();
 // US-xx: ingest van alerts uit externe bronnen
 builder.Services.AddScoped<IIngestService, IngestService>();
 
+// US-05/06: alertsimulator, alleen in Development en alleen als "AlertSimulator:Enabled" true is
+// (standaard uit; aanzetten per ontwikkelaar met user-secrets, zie appsettings.Development.json)
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("AlertSimulator:Enabled"))
+    builder.Services.AddHostedService<AlertSimulator>();
+
 // US-xx: CORS voor de frontend. SignalR vanuit de browser vereist een vaste origin + AllowCredentials
 // (een wildcard * is niet toegestaan). Origin instelbaar via "Frontend:Origin" in appsettings.
 var frontendOrigin = builder.Configuration["Frontend:Origin"] ?? "http://localhost:5173";
