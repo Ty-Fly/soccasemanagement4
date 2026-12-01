@@ -50,12 +50,16 @@ export function subscribe(listener) {
 
 let connection = null
 
+// Nooit opgeven: 0, 2 en 5 sec, daarna elke 10 sec opnieuw proberen.
+// (De standaard van withAutomaticReconnect stopt na 4 pogingen, ongeveer 42 sec.)
+const retryDelay = ({ previousRetryCount }) => [0, 2000, 5000][previousRetryCount] ?? 10_000
+
 export async function startRealtime() {
   if (!isLive || connection) return
 
   const c = new HubConnectionBuilder()
     .withUrl('/hubs/soc', { accessTokenFactory: () => getSession()?.token ?? '' })
-    .withAutomaticReconnect() // probeert na 0, 2, 10 en 30 sec opnieuw
+    .withAutomaticReconnect({ nextRetryDelayInMilliseconds: retryDelay })
     .configureLogging(LogLevel.Warning)
     .build()
   connection = c
@@ -67,14 +71,20 @@ export async function startRealtime() {
   }
   c.onreconnected(() => dispatch(EVENTS.Reconnected, {}, true))
 
+  await connect(c, 0)
+}
+
+// Eerste verbinding. withAutomaticReconnect geldt pas NA een geslaagde start,
+// dus als de backend bij het laden nog niet bereikbaar is, proberen we het hier zelf opnieuw.
+async function connect(c, attempt) {
   try {
     await c.start()
+    // Lukte het pas na een mislukte poging? Dan kunnen er alerts gemist zijn: opnieuw laden.
+    if (attempt > 0) dispatch(EVENTS.Reconnected, {}, true)
   } catch (err) {
-    // Alleen opruimen als dit nog de actieve verbinding is (React StrictMode start/stopt dubbel)
-    if (connection === c) {
-      console.warn('[realtime] verbinden mislukt', err)
-      connection = null
-    }
+    if (connection !== c) return // inmiddels gestopt (uitloggen of React StrictMode)
+    console.warn('[realtime] verbinden mislukt, nieuwe poging volgt', err)
+    setTimeout(() => { if (connection === c) connect(c, attempt + 1) }, retryDelay({ previousRetryCount: attempt + 1 }))
   }
 }
 
