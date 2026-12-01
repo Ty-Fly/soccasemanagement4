@@ -10,11 +10,18 @@ import { severityRank } from '../lib/format'
 
 const tenantName = (id) => getDb().tenants.find((t) => t.id === id)?.name ?? `Klant ${id}`
 
+// US-06: Kritiek > Hoog > Middel > Laag, binnen dezelfde ernst de nieuwste eerst
+const bySeverityThenNewest = (a, b) =>
+  severityRank(a.severity) - severityRank(b.severity) || new Date(b.createdAt) - new Date(a.createdAt)
+
 // GET /api/alerts?status=Open  (Cheryl, US-05/06)
 export async function listAlerts({ status = 'Open' } = {}) {
   if (isLive) {
     const rows = await http(`/api/alerts${status ? `?status=${status}` : ''}`)
-    return rows.map((a) => ({ ...a, tenantName: tenantName(a.tenantId), alertType: a.message, observables: [] }))
+    // tenantName komt nu uit de backend; sortering gelijk aan de backend (ernst, dan nieuwste)
+    return rows
+      .map((a) => ({ ...a, tenantName: a.tenantName ?? tenantName(a.tenantId), alertType: a.message, observables: [] }))
+      .sort(bySeverityThenNewest)
   }
   await delay()
   assertEmployee()
@@ -22,7 +29,7 @@ export async function listAlerts({ status = 'Open' } = {}) {
     scoped(getDb().alerts)
       .filter((a) => !status || a.status === status)
       .map((a) => ({ ...a, tenantName: tenantName(a.tenantId) }))
-      .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || new Date(b.createdAt) - new Date(a.createdAt)),
+      .sort(bySeverityThenNewest),
   )
 }
 
@@ -186,6 +193,11 @@ export async function simulateAlert() {
     db.alerts.push(alert)
     return alert
   })
-  emit(EVENTS.AlertReceived, { alertId: a.id, severity: a.severity, tenantId: a.tenantId })
+  // Zelfde vorm als backend/Features/Alerts/AlertSummary.cs
+  emit(EVENTS.AlertReceived, {
+    id: a.id, tenantId: a.tenantId, tenantName: tenantName(a.tenantId), source: a.source,
+    message: a.message, severity: a.severity, status: a.status,
+    createdAt: a.createdAt, detectedAt: a.detectedAt, caseId: a.caseId,
+  })
   return a
 }
