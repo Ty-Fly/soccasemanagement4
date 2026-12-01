@@ -9,6 +9,7 @@ namespace backend.Features.Alerts;
 public sealed record AlertSummary(
     int Id,
     int TenantId,
+    string TenantName,      // US-06 AC2/AC3: klantnaam uit de database
     string Source,
     string Message,
     string Severity,
@@ -17,8 +18,8 @@ public sealed record AlertSummary(
     DateTime? DetectedAt,
     int? CaseId)
 {
-    public static AlertSummary From(Alert a) => new(
-        a.Id, a.TenantId, a.Source, a.Message,
+    public static AlertSummary From(Alert a, string tenantName) => new(
+        a.Id, a.TenantId, tenantName, a.Source, a.Message,
         a.Severity.ToString(), a.Status.ToString(),
         a.CreatedAt, a.DetectedAt, a.CaseId);
 }
