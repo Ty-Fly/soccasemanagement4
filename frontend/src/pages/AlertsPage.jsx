@@ -11,7 +11,7 @@ import { timeAgo, formatTime, SEVERITIES, SEVERITY_LABELS, HANDOVER_CATEGORIES, 
 import { SeverityBadge, TenantLogo, Empty, ErrorBox, Loading, Modal, Donut } from '../components/ui'
 import { useToast } from '../components/Toasts'
 
-const ALERT_EVENTS = [EVENTS.AlertReceived, EVENTS.AlertClosed, EVENTS.AlertPromoted, EVENTS.AlertLinked, EVENTS.CaseCreated]
+const ALERT_EVENTS = [EVENTS.AlertReceived, EVENTS.AlertClosed, EVENTS.AlertPromoted, EVENTS.AlertLinked, EVENTS.CaseCreated, EVENTS.Reconnected]
 
 function HandoverBanner() {
   const { data } = useQuery(() => getShiftOverview(), [], { events: [EVENTS.HandoverUpdated] })

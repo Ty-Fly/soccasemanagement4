@@ -1,11 +1,10 @@
-
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { isLive } from '../config'
 import { getSession } from '../auth/session'
 
-// Realtime-laag. Eventnamen zijn gelijk aan backend/Hubs/SocHubEvents.cs,
-// zodat dit later 1-op-1 op SignalR (@microsoft/signalr, /hubs/soc) kan.
+// Realtime-laag. Eventnamen zijn gelijk aan backend/Hubs/SocHubEvents.cs.
 //
+// Live-modus: SignalR-verbinding met /hubs/soc (zie startRealtime onderaan).
 // In mock-modus gebruiken we een BroadcastChannel: wijzigingen in de ene tab
 // (bijv. analist) komen binnen 5 sec in een andere tab (bijv. klantportaal).
 export const EVENTS = {
@@ -22,7 +21,6 @@ export const EVENTS = {
   UsersChanged: 'UsersChanged',
   // Alleen frontend: na een herverbinding opnieuw laden (events tijdens de onderbreking zijn gemist)
   Reconnected: 'Reconnected',
-
 }
 
 const listeners = new Set()
@@ -48,9 +46,8 @@ export function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
-// ... bestaande code (channel, dispatch, emit, subscribe) blijft gelijk ...
-
 // ===== US-06: echte realtime-verbinding met de backend (alleen in live-modus) =====
+
 let connection = null
 
 export async function startRealtime() {
