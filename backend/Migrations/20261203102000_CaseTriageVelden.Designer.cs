@@ -12,8 +12,8 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(SocDbContext))]
-    [Migration("20261201102350_SyncModelChanges")]
-    partial class SyncModelChanges
+    [Migration("20261203102000_CaseTriageVelden")]
+    partial class CaseTriageVelden
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

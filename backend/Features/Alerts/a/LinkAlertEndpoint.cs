@@ -44,7 +44,7 @@ public static class LinkAlertEndpoint
             await db.SaveChangesAsync();
 
             await hub.Clients.Group(SocHub.EmployeesGroup)
-                .SendAsync("AlertLinked", new { alertId = alert.Id, caseId = targetCase.Id });
+                .SendAsync(SocHubEvents.AlertLinked, new { alertId = alert.Id, caseId = targetCase.Id });
 
             return Results.Ok(new { alert.Id, alert.CaseId, Status = alert.Status.ToString() });
         }).WithTags("Alerts");
@@ -70,7 +70,7 @@ public static class LinkAlertEndpoint
             await db.SaveChangesAsync();
 
             await hub.Clients.Group(SocHub.EmployeesGroup)
-                .SendAsync("CaseClosed", new { caseId = targetCase.Id, isFalsePositive = true });
+                .SendAsync(SocHubEvents.CaseClosed, new { caseId = targetCase.Id, isFalsePositive = true });
 
             return Results.Ok(new { targetCase.Id, UpdatedAlerts = targetCase.Alerts.Count });
         }).WithTags("Cases");

@@ -12,8 +12,8 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(SocDbContext))]
-    [Migration("20261201100505_AddCaseTriagecolumns")]
-    partial class AddCaseTriagecolumns
+    [Migration("20261201090035_IntegratieDemo")]
+    partial class IntegratieDemo
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

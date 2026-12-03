@@ -12,6 +12,7 @@ using backend.Features.Dev;
 using backend.Services.Timeline;
 using backend.Features.HandoverReports;
 using backend.Hubs;
+using Microsoft.AspNetCore.Authorization;
 using backend.Features.Alerts;
 using backend.Services.MultiTenancy;
 using backend.Features.Cases;
@@ -75,6 +76,11 @@ builder.Services.AddScoped<ITimelineService, TimelineService>();
 
 // US-xx: ingest van alerts uit externe bronnen
 builder.Services.AddScoped<IIngestService, IngestService>();
+
+// US-05/06: alertsimulator, alleen in Development en alleen als "AlertSimulator:Enabled" true is
+// (standaard uit; aanzetten per ontwikkelaar met user-secrets, zie appsettings.Development.json)
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("AlertSimulator:Enabled"))
+    builder.Services.AddHostedService<AlertSimulator>();
 
 // US-xx: CORS voor de frontend. SignalR vanuit de browser vereist een vaste origin + AllowCredentials
 // (een wildcard * is niet toegestaan). Origin instelbaar via "Frontend:Origin" in appsettings.
@@ -159,6 +165,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 // RBAC Policies (US-03)
 builder.Services.AddAuthorization(options =>
 {
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
     options.AddPolicy("EmployeeOnly", policy =>
         policy.RequireRole(
             nameof(User.UserRole.Analyst),
@@ -181,11 +191,14 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// Alleen voor dev omgeving
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.MapDevTokenEndpoint();
+    app.MapMeEndpoint();
 
     // US-xx: dev-testpagina voor SignalR op /dev/signalr-test.html
     app.UseStaticFiles();
@@ -215,13 +228,6 @@ app.UseAuthorization();
 // Hubs
 app.MapHub<SocHub>("/hubs/soc");
 
-// Dev-hulp (alleen Development)
-if (app.Environment.IsDevelopment())
-{
-    app.MapDevTokenEndpoint();
-    app.MapMeEndpoint();
-}
-
 // Feature endpoints
 
 app.MapCloseAlertEndpoint();
@@ -238,5 +244,6 @@ app.MapLoginUserEndpoint();           // US-02
 app.MapIngestAlertEndpoint();         // US-05
 app.MapGetAlertsEndpoint();           // US-06
 app.MapUpdateCaseStatusEndpoint();    // US-17
+app.MapUpdateCaseDetailsEndpoint();   // US-17
 
 app.Run();
