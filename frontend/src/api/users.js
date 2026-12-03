@@ -1,11 +1,12 @@
-// Accountbeheer door de manager (US-04). Nog geen endpoint; mock.
-// Kuray's flow sluit hierop aan: een account wordt vooraf aangemaakt,
-// daarna stelt de medewerker zelf wachtwoord en 2FA in via /setup-2fa.
+// Accountbeheer door de manager (US-04), with a mock fallback for demo mode.
+import { isLive } from '../config'
+import { http } from './http'
 import { emit, EVENTS } from './realtime'
 import { getDb, mutate, nextId, delay, clone, ValidationError, ConflictError } from './mock/db'
 import { assertEmployee } from './mock/scope'
 
 export async function listUsers() {
+  if (isLive) return http('/api/accounts')
   await delay()
   assertEmployee()
   const db = getDb()
@@ -13,11 +14,18 @@ export async function listUsers() {
 }
 
 export async function listTenants() {
+  if (isLive) return http('/api/accounts/tenants')
   await delay(40)
   return clone(getDb().tenants.map((t) => ({ id: t.id, name: t.name })))
 }
 
 export async function createUser({ name, email, role, tenantId }) {
+  if (isLive) {
+    return http('/api/accounts', {
+      method: 'POST',
+      body: { name, email, role, tenantId: role === 'Client' ? Number(tenantId) : null },
+    })
+  }
   await delay()
   assertEmployee()
   if (!name.trim() || !email.trim()) throw new ValidationError('Vul naam en e-mailadres in.')
@@ -35,6 +43,10 @@ export async function createUser({ name, email, role, tenantId }) {
 
 // US-04 AC 3: toegewezen cases gaan terug naar de onverdeelde lijst
 export async function deactivateUser(id) {
+  if (isLive) {
+    const result = await http(`/api/accounts/${id}/deactivate`, { method: 'PATCH' })
+    return result.releasedCases
+  }
   await delay()
   assertEmployee()
   const released = mutate((db) => {
@@ -57,11 +69,16 @@ export async function deactivateUser(id) {
 }
 
 export async function reactivateUser(id) {
+  if (isLive) {
+    await http(`/api/accounts/${id}/reactivate`, { method: 'PATCH' })
+    return true
+  }
   await delay()
   mutate((db) => {
     db.users.find((x) => x.id === id).active = true
   })
   emit(EVENTS.UsersChanged, {})
+  return true
 }
 
 // US-28: notificatievoorkeuren van de eigen klant

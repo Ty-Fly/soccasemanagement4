@@ -49,6 +49,24 @@ export async function confirmTwoFactorSetup({ email, password, code }) {
   }
 }
 
+export async function setInvitationPassword({ token, password }) {
+  try {
+    return await http('/api/account-invitations/setup', {
+      method: 'POST',
+      auth: false,
+      body: { token, password },
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      throw new Error(
+        'Deze setup-link is ongeldig, verlopen of al gebruikt. Vraag je manager om een nieuwe link.',
+        { cause: error },
+      )
+    }
+    throw new Error(error.message || 'Het wachtwoord kon niet worden ingesteld.', { cause: error })
+  }
+}
+
 // Demo: inloggen als een van de fictieve gebruikers uit de mock-store
 export function demoAccounts() {
   return getDb().users.filter((u) => u.active && [1, 3, 4, 5, 6, 7].includes(u.id))

@@ -1,19 +1,29 @@
 // US-02 AC 1: bij de eerste login stelt de gebruiker 2FA in via een QR-code.
 // Kuray: POST /api/register -> secret + otpauth-URI, daarna POST /api/register/verify.
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import QRCode from 'qrcode'
-import { startTwoFactorSetup, confirmTwoFactorSetup } from '../api/auth'
+import { setInvitationPassword, startTwoFactorSetup, confirmTwoFactorSetup } from '../api/auth'
 import { ErrorBox } from '../components/ui'
 import { AuthSide } from './LoginPage'
 
 export default function SetupTwoFactorPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [invitationToken] = useState(() => searchParams.get('invite'))
   const [step, setStep] = useState(1)
   const [form, setForm] = useState({ email: '', password: '', code: '' })
   const [setup, setSetup] = useState(null)
   const [qr, setQr] = useState(null)
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.has('invite')) {
+      const cleanParams = new URLSearchParams(searchParams)
+      cleanParams.delete('invite')
+      setSearchParams(cleanParams, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   useEffect(() => {
     if (setup?.provisioningUri) QRCode.toDataURL(setup.provisioningUri, { margin: 1, width: 300 }).then(setQr)
@@ -26,7 +36,15 @@ export default function SetupTwoFactorPage() {
     setError(null)
     setPending(true)
     try {
-      setSetup(await startTwoFactorSetup(form))
+      let credentials = form
+      if (invitationToken) {
+        const invitation = await setInvitationPassword({ token: invitationToken, password: form.password })
+        credentials = { ...form, email: invitation.email }
+        setSetup({ secret: invitation.secret, provisioningUri: invitation.provisioningUri })
+      } else {
+        setSetup(await startTwoFactorSetup(credentials))
+      }
+      setForm(credentials)
       setStep(2)
     } catch (err) {
       setError(err.message)
@@ -59,22 +77,22 @@ export default function SetupTwoFactorPage() {
             {[1, 2, 3].map((n) => <span key={n} className={n <= step ? 'on' : ''} />)}
           </div>
           <div>
-            <h1>Tweestapsverificatie instellen</h1>
-            <p className="muted">Nodig bij de eerste keer inloggen. Je manager heeft je account al aangemaakt.</p>
+            <h1>{invitationToken ? 'Account instellen' : 'Tweestapsverificatie instellen'}</h1>
+            <p className="muted">{invitationToken ? 'Kies een wachtwoord en stel daarna je tweestapsverificatie in.' : 'Nodig bij de eerste keer inloggen. Je manager heeft je account al aangemaakt.'}</p>
           </div>
 
           {step === 1 && (
             <form onSubmit={start} noValidate>
-              <div className="field">
+              {!invitationToken && <div className="field">
                 <label htmlFor="email">E-mailadres</label>
                 <input id="email" className="input" type="email" value={form.email} onChange={set('email')} autoComplete="username" />
-              </div>
+              </div>}
               <div className="field">
-                <label htmlFor="password">Wachtwoord</label>
-                <input id="password" className="input" type="password" value={form.password} onChange={set('password')} autoComplete="current-password" />
+                <label htmlFor="password">{invitationToken ? 'Nieuw wachtwoord' : 'Wachtwoord'}</label>
+                <input id="password" className="input" type="password" value={form.password} onChange={set('password')} autoComplete={invitationToken ? 'new-password' : 'current-password'} />
               </div>
               <ErrorBox error={error} />
-              <button className="btn primary" disabled={pending}>{pending ? 'Bezig…' : 'QR-code tonen'}</button>
+              <button className="btn primary" disabled={pending}>{pending ? 'Bezig…' : invitationToken ? 'Wachtwoord instellen en QR-code tonen' : 'QR-code tonen'}</button>
             </form>
           )}
 

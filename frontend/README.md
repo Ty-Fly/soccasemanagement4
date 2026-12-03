@@ -57,7 +57,13 @@ mock-tak. Vervangen = de mock-tak weghalen zodra het endpoint klaar is.
 | `cases.uploadFile` / `setFinalReport` / `downloadFile` | nog niet | US-21, 29 | mock |
 | `handover.*` | `GET /api/handover-reports/active-shift`, `POST …/{id}/items` | Emma, US-22/23 | mock (vorm wijkt nog af) |
 | `stats.engineerStats` / `managerStats` | nog niet | US-30, 31 | mock |
-| `users.*` (accountbeheer, meldingen) | nog niet | US-04, 28 | mock |
+| `users.listUsers` / `createUser` / `deactivateUser` / `reactivateUser` | `GET/POST /api/accounts`, `PATCH /api/accounts/{id}/deactivate|reactivate` | US-43 | live-tak |
+| `users.listTenants` | `GET /api/accounts/tenants` | US-04 | live-tak |
+| `users.*` (meldingen) | nog niet | US-28 | mock |
+
+Accountuitnodigingen bevatten in live-modus een eenmalige setuplink die zeven dagen geldig is. Deel deze
+veilig met de medewerker; de link stelt het wachtwoord in en start daarna de bestaande 2FA-setup.
+Er is nog geen mailservice geconfigureerd.
 
 Realtime: `src/api/realtime.js` gebruikt dezelfde eventnamen als `backend/Hubs/SocHubEvents.cs`
 (`AlertReceived`, `AlertClosed`, `AlertPromoted`, `CaseCreated`, …). In mock-modus loopt dit via een
@@ -73,7 +79,7 @@ BroadcastChannel tussen tabs; later vervangen door `@microsoft/signalr` op `/hub
 | Accountmanager | Cases (lezen en klantcontact), Overdracht |
 | Klantviewer | Klantportaal: mijn incidenten, voortgang, berichten, eindrapport, meldingen |
 
-Menu-items zonder recht worden niet getoond (US-03 AC 3). De echte afscherming (403/404) blijft de taak van de backend.
+Menu-items zonder recht worden niet getoond (US-03). De echte afscherming (403/404) blijft de taak van de backend.
 
 ## Structuur
 
