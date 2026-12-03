@@ -28,7 +28,7 @@ function NistStepper({ status }) {
   )
 }
 
-function Timeline({ caseId, entries }) {
+function Timeline({ caseId, entries, onRefresh }) {
   const [text, setText] = useState('')
   const action = useAction()
   return (
@@ -51,7 +51,14 @@ function Timeline({ caseId, entries }) {
         className="composer internal"
         onSubmit={async (e) => {
           e.preventDefault()
-          await action.run(async () => { await api.addNote(caseId, text); setText('') })
+          const ok = await action.run(async () => {
+            await api.addNote(caseId, text)
+            return true
+          })
+          if (ok) {
+            setText('')
+            await onRefresh?.()
+          }
         }}
       >
         <label htmlFor="note"><b>Interne notitie</b> <span className="small muted">Alleen zichtbaar voor het SOC. Notities kunnen niet worden verwijderd.</span></label>
@@ -63,7 +70,7 @@ function Timeline({ caseId, entries }) {
   )
 }
 
-function Chat({ caseItem, entries, userId }) {
+function Chat({ caseItem, entries, userId, onRefresh }) {
   const [text, setText] = useState('')
   const action = useAction()
   const toast = useToast()
@@ -93,6 +100,7 @@ function Chat({ caseItem, entries, userId }) {
           if (res) {
             setText('')
             if (res.stoppedSla) toast({ title: 'SLA-timer gestopt', text: 'De eerste klantcommunicatie is vastgelegd.' })
+            await onRefresh?.()
           }
         }}
       >
@@ -106,7 +114,7 @@ function Chat({ caseItem, entries, userId }) {
   )
 }
 
-function Playbook({ caseItem, readOnly }) {
+function Playbook({ caseItem, readOnly, onRefresh }) {
   const def = caseItem.playbookDef
   const steps = caseItem.playbook.steps
   const [skipping, setSkipping] = useState(null)
@@ -140,8 +148,15 @@ function Playbook({ caseItem, readOnly }) {
                     style={{ marginTop: 10, gap: 8 }}
                     onSubmit={async (e) => {
                       e.preventDefault()
-                      const ok = await action.run(async () => { await api.skipStep(caseItem.id, d.id, reason); return true })
-                      if (ok) { setSkipping(null); setReason('') }
+                      const ok = await action.run(async () => {
+                        await api.skipStep(caseItem.id, d.id, reason)
+                        return true
+                      })
+                      if (ok) {
+                        setSkipping(null)
+                        setReason('')
+                        await onRefresh?.()
+                      }
                     }}
                   >
                     <label htmlFor={`r-${d.id}`} className="small"><b>Waarom sla je deze stap over?</b> Minimaal 10 tekens; de reden komt in de tijdlijn.</label>
@@ -157,7 +172,19 @@ function Playbook({ caseItem, readOnly }) {
               {s.status === 'open' && !readOnly && skipping !== d.id && (
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
                   <button className="btn sm" onClick={() => { setSkipping(d.id); setReason(''); action.setError(null) }}>Overslaan</button>
-                  <button className="btn sm primary" disabled={action.pending} onClick={() => action.run(() => api.completeStep(caseItem.id, d.id))}>Afvinken</button>
+                  <button
+                    className="btn sm primary"
+                    disabled={action.pending}
+                    onClick={async () => {
+                      const ok = await action.run(async () => {
+                        await api.completeStep(caseItem.id, d.id)
+                        return true
+                      })
+                      if (ok) await onRefresh?.()
+                    }}
+                  >
+                    Afvinken
+                  </button>
                 </div>
               )}
             </li>
@@ -196,11 +223,12 @@ function Observables({ observables }) {
   )
 }
 
-function Files({ caseItem, readOnly }) {
+function Files({ caseItem, readOnly, onRefresh }) {
   const action = useAction()
   const [over, setOver] = useState(false)
   const input = useRef(null)
-  const upload = (files) => [...files].forEach((f) => action.run(() => api.uploadFile(caseItem.id, f)))
+  const upload = (files) =>
+    Promise.all([...files].map((f) => action.run(() => api.uploadFile(caseItem.id, f)))).then(() => onRefresh?.())
   return (
     <div className="stack">
       {!readOnly && (
@@ -218,7 +246,17 @@ function Files({ caseItem, readOnly }) {
       )}
       {!readOnly && !isLive && !caseItem.files.some((f) => f.isFinalReport) && (
         <div>
-          <button className="btn sm" disabled={action.pending} onClick={() => action.run(() => api.addDemoFinalReport(caseItem.id))}>
+          <button
+            className="btn sm"
+            disabled={action.pending}
+            onClick={async () => {
+              const ok = await action.run(async () => {
+                await api.addDemoFinalReport(caseItem.id)
+                return true
+              })
+              if (ok) await onRefresh?.()
+            }}
+          >
             Eindrapport genereren
           </button>
         </div>
@@ -239,7 +277,20 @@ function Files({ caseItem, readOnly }) {
                 <td>
                   <div className="actions">
                     <button className="btn sm" onClick={() => api.downloadFile(caseItem.id, f.id)}>Downloaden</button>
-                    {!f.isFinalReport && !readOnly && <button className="btn sm" onClick={() => action.run(() => api.setFinalReport(caseItem.id, f.id))}>Delen als eindrapport</button>}
+                    {!f.isFinalReport && !readOnly && (
+                      <button
+                        className="btn sm"
+                        onClick={async () => {
+                          const ok = await action.run(async () => {
+                            await api.setFinalReport(caseItem.id, f.id)
+                            return true
+                          })
+                          if (ok) await onRefresh?.()
+                        }}
+                      >
+                        Delen als eindrapport
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -270,7 +321,7 @@ function Linked({ alerts }) {
   )
 }
 
-function TriageForm({ caseItem, readOnly }) {
+function TriageForm({ caseItem, readOnly, onRefresh }) {
   const [form, setForm] = useState({ triage: caseItem.triage, classification: caseItem.classification, impact: caseItem.impact })
   const save = useAction()
   const move = useAction()
@@ -304,7 +355,21 @@ function TriageForm({ caseItem, readOnly }) {
         <ErrorBox error={save.error} />
         {!readOnly && (
           <div className="row">
-            <button className="btn" disabled={!dirty || save.pending} onClick={async () => { await save.run(() => api.updateCaseDetails(caseItem.id, form)); setSaved(true); setTimeout(() => setSaved(false), 2000) }}>
+            <button
+              className="btn"
+              disabled={!dirty || save.pending}
+              onClick={async () => {
+                const ok = await save.run(async () => {
+                  await api.updateCaseDetails(caseItem.id, form)
+                  return true
+                })
+                if (ok) {
+                  setSaved(true)
+                  setTimeout(() => setSaved(false), 2000)
+                  await onRefresh?.()
+                }
+              }}
+            >
               Triage opslaan
             </button>
             {saved && <span className="small muted">Opgeslagen</span>}
@@ -313,7 +378,17 @@ function TriageForm({ caseItem, readOnly }) {
         {next && !readOnly && (
           <div className="stack" style={{ gap: 8, borderTop: '1px solid var(--line-soft)', paddingTop: 12 }}>
             <ErrorBox error={move.error} />
-            <button className="btn primary" disabled={move.pending || dirty} onClick={() => move.run(() => api.changeStatus(caseItem.id, next.key))}>
+            <button
+              className="btn primary"
+              disabled={move.pending || dirty}
+              onClick={async () => {
+                const ok = await move.run(async () => {
+                  await api.changeStatus(caseItem.id, next.key)
+                  return true
+                })
+                if (ok) await onRefresh?.()
+              }}
+            >
               Naar {next.label}
             </button>
             {dirty && <span className="hint">Sla de triage eerst op.</span>}
@@ -356,6 +431,10 @@ export default function CaseDetailPage() {
   const now = useNow()
   const c = caseQ.data
 
+  const refreshCaseAndTimeline = async () => {
+    await Promise.all([caseQ.reload?.(), tl.reload?.()])
+  }
+
   useEffect(() => {
     if (c) setRailFocus(c)
     return () => setRailFocus(null)
@@ -397,18 +476,52 @@ export default function CaseDetailPage() {
         <div className="stack" style={{ gap: 8, alignItems: 'flex-end' }}>
           {!readOnly && (
             <div className="row">
-              {!c.assignedToUserId && <button className="btn primary" disabled={action.pending} onClick={() => action.run(() => api.claimCase(c.id))}>Oppakken</button>}
+              {!c.assignedToUserId && (
+                <button
+                  className="btn primary"
+                  disabled={action.pending}
+                  onClick={async () => {
+                    const ok = await action.run(async () => {
+                      await api.claimCase(c.id)
+                      return true
+                    })
+                    if (ok) await refreshCaseAndTimeline()
+                  }}
+                >
+                  Oppakken
+                </button>
+              )}
               <select
                 className="select"
                 style={{ width: 'auto' }}
                 aria-label="Overdragen aan collega"
                 value=""
-                onChange={(e) => e.target.value && action.run(() => api.assignCase(c.id, Number(e.target.value)))}
+                onChange={async (e) => {
+                  const targetId = Number(e.target.value)
+                  if (!targetId) return
+                  const ok = await action.run(async () => {
+                    await api.assignCase(c.id, targetId)
+                    return true
+                  })
+                  if (ok) await refreshCaseAndTimeline()
+                }}
               >
                 <option value="">Overdragen aan…</option>
                 {colleagues.data?.filter((u) => u.id !== c.assignedToUserId && u.role !== 'AccountManager').map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
-              <button className="btn danger" disabled={action.pending} onClick={() => action.run(() => api.closeCaseAsFalsePositive(c.id))}>Sluiten als false positive</button>
+              <button
+                className="btn danger"
+                disabled={action.pending}
+                onClick={async () => {
+                  const ok = await action.run(async () => {
+                    await api.closeCaseAsFalsePositive(c.id)
+                    return true
+                  })
+                  if (ok) await refreshCaseAndTimeline()
+                }}
+              >
+                Sluiten als false positive
+              </button>
             </div>
           )}
           {closed && <span className="small muted">Gesloten op {formatDateTime(c.closedAt)}{c.isFalsePositive ? ' als false positive' : ''}</span>}
@@ -430,18 +543,18 @@ export default function CaseDetailPage() {
               ))}
             </div>
             <div className="panel-body" role="tabpanel">
-              {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} />}
-              {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} />}
-              {tab === 'playbook' && <Playbook caseItem={c} readOnly={readOnly} />}
+              {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'playbook' && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
-              {tab === 'files' && <Files caseItem={c} readOnly={readOnly} />}
+              {tab === 'files' && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'alerts' && <Linked alerts={c.alerts} />}
             </div>
           </section>
         </div>
         <aside className="case-side">
           <ClientContext tenant={c.tenant} />
-          <TriageForm key={`${c.triage}|${c.classification}|${c.impact}`} caseItem={c} readOnly={readOnly} />
+          <TriageForm key={`${c.triage}|${c.classification}|${c.impact}|${c.status}`} caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />
           <section className="panel">
             <div className="panel-body small">
               <dl className="kv">
