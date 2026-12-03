@@ -71,7 +71,7 @@ public static class CloseAlertEndpoint
         // DoD US-07 & NFR-03: verwijder de alert realtime (< 5 sec) bij alle analisten uit de open lijst
         await hubContext.Clients
             .Group(SocHub.EmployeesGroup)
-            .SendAsync("AlertClosed", new { alertId = alert.Id, status = alert.Status.ToString() }, cancellationToken);
+            .SendAsync(SocHubEvents.AlertClosed, new { alertId = alert.Id, status = alert.Status.ToString() }, cancellationToken);
 
         var response = new CloseAlertResponse(
             alert.Id,
