@@ -88,6 +88,35 @@ public static class DevDataSeeder
             db, "Klant C Viewer", "klant-c@klant.local",
             User.UserRole.Client, klantC.Id, ct);
 
+        // Teamleden: ieder een eigen analist-account om mee te testen (wachtwoord DevPassword, 2FA zelf instellen)
+        await AddUserIfMissing(
+            db, "Cheryl van Gils", "cheryl@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Kuray Bas", "kuray@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Filip Wisniowski", "filip@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Emma", "emma@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Thomas Kleijweg", "thomas@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Nuseema", "nuseema@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
+        await AddUserIfMissing(
+            db, "Eldira", "eldira@soc.local",
+            User.UserRole.Analyst, 0, ct);
+
         // Testalerts aanmaken als ze nog niet bestaan
         var now = DateTime.UtcNow;
 
