@@ -37,7 +37,7 @@ public static class RegisterUserEndpoint
                 user => user.Email == email,
                 cancellationToken);
 
-            if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+            if (user is null || !user.IsActive || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             {
                 return TypedResults.Unauthorized();
             }

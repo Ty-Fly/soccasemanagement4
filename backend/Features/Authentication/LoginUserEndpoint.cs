@@ -32,6 +32,7 @@ public static class LoginUserEndpoint
 
             // if anything goes wrong, the user should not be able to log in, so we return "Unauthorized"
             if (user is null
+                || !user.IsActive
                 || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash)
                 || !user.TwoFactorEnabled
                 || user.TwoFactorSecretProtected is null)

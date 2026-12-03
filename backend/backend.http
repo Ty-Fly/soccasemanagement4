@@ -74,3 +74,55 @@ X-Api-Key: dev-ingest-klant-a
 ### Open alerts ophalen als analist
 GET {{backend_HostAddress}}/api/alerts?status=Open
 Authorization: Bearer {{token}}
+
+### ===== US-04: Accountbeheer =====
+### Haal als manager een token op
+# @name managerToken
+POST {{backend_HostAddress}}/api/dev/token
+Content-Type: application/json
+
+{ "email": "manager@soc.local" }
+
+###
+@manager = {{managerToken.response.body.$.token}}
+
+### Accounts ophalen
+GET {{backend_HostAddress}}/api/accounts
+Authorization: Bearer {{manager}}
+
+### Klanten ophalen voor klantaccounts
+GET {{backend_HostAddress}}/api/accounts/tenants
+Authorization: Bearer {{manager}}
+
+### Account aanmaken; deel de setupToken veilig met de medewerker
+# @name createAccount
+POST {{backend_HostAddress}}/api/accounts
+Authorization: Bearer {{manager}}
+Content-Type: application/json
+
+{
+  "name": "Nieuwe medewerker",
+  "email": "nieuwe.medewerker@soc.local",
+  "role": "Analyst"
+}
+
+###
+@accountId = {{createAccount.response.body.$.id}}
+
+### Account ophalen
+GET {{backend_HostAddress}}/api/accounts/{{accountId}}
+Authorization: Bearer {{manager}}
+
+### Deactiveren; open toegewezen cases worden onverdeeld
+PATCH {{backend_HostAddress}}/api/accounts/{{accountId}}/deactivate
+Authorization: Bearer {{manager}}
+
+### Reactiveren
+PATCH {{backend_HostAddress}}/api/accounts/{{accountId}}/reactivate
+Authorization: Bearer {{manager}}
+
+### Uitnodiging gebruiken om een wachtwoord en 2FA-setup te starten
+POST {{backend_HostAddress}}/api/account-invitations/setup
+Content-Type: application/json
+
+{ "token": "PLAK_SETUPTOKEN_HIER", "password": "KiesEenLangWachtwoord" }

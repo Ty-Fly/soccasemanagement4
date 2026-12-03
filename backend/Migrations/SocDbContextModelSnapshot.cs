@@ -108,6 +108,9 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("HandoverItemId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsFalsePositive")
                         .HasColumnType("bit");
 
@@ -133,7 +136,44 @@ namespace backend.Migrations
 
                     b.HasIndex("AssignedToUserId");
 
+                    b.HasIndex("HandoverItemId");
+
                     b.ToTable("Cases");
+                });
+
+            modelBuilder.Entity("backend.Models.HandoverItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Author")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ClientId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("HandoverReportId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandoverReportId");
+
+                    b.ToTable("HandoverItems");
                 });
 
             modelBuilder.Entity("backend.Models.HandoverReport", b =>
@@ -161,6 +201,43 @@ namespace backend.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("HandoverReports");
+                });
+
+            modelBuilder.Entity("backend.Models.IngestApiKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("IngestApiKeys");
                 });
 
             modelBuilder.Entity("backend.Models.Observable", b =>
@@ -258,7 +335,22 @@ namespace backend.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTimeOffset?>("InvitationExpiresAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("InvitationTokenHash")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("LastTwoFactorCounter")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(-1L);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -274,7 +366,16 @@ namespace backend.Migrations
                     b.Property<int>("TenantId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("TwoFactorSecretProtected")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.ToTable("Users");
                 });
@@ -303,7 +404,31 @@ namespace backend.Migrations
                         .HasForeignKey("AssignedToUserId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("backend.Models.HandoverItem", null)
+                        .WithMany("LinkedCases")
+                        .HasForeignKey("HandoverItemId");
+
                     b.Navigation("AssignedToUser");
+                });
+
+            modelBuilder.Entity("backend.Models.HandoverItem", b =>
+                {
+                    b.HasOne("backend.Models.HandoverReport", "HandoverReport")
+                        .WithMany("Items")
+                        .HasForeignKey("HandoverReportId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("HandoverReport");
+                });
+
+            modelBuilder.Entity("backend.Models.IngestApiKey", b =>
+                {
+                    b.HasOne("backend.Models.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("backend.Models.TimelineEntry", b =>
@@ -329,6 +454,16 @@ namespace backend.Migrations
                     b.Navigation("Alerts");
 
                     b.Navigation("TimelineEntries");
+                });
+
+            modelBuilder.Entity("backend.Models.HandoverItem", b =>
+                {
+                    b.Navigation("LinkedCases");
+                });
+
+            modelBuilder.Entity("backend.Models.HandoverReport", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

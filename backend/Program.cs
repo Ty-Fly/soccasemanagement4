@@ -9,6 +9,7 @@ using backend.Models;
 using backend.Data;
 using backend.Data.Seed;
 using backend.Features.Dev;
+using backend.Features.Accounts;
 using backend.Services.Timeline;
 using backend.Features.HandoverReports;
 using backend.Hubs;
@@ -18,6 +19,7 @@ using backend.Features.Cases;
 using backend.Services.Ingest;
 using backend.Features.Authentication;
 using backend.Services.Authentication;
+using backend.Services.Accounts;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -72,6 +74,7 @@ builder.Services.AddScoped<ICurrentTenant, CurrentTenant>();
 
 // Gedeelde tijdlijn voor cases
 builder.Services.AddScoped<ITimelineService, TimelineService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
 
 // US-xx: ingest van alerts uit externe bronnen
 builder.Services.AddScoped<IIngestService, IngestService>();
@@ -143,6 +146,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         // SignalR stuurt het token via de querystring mee (?access_token=...)
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async context =>
+            {
+                if (!int.TryParse(context.Principal?.FindFirst("sub")?.Value, out var userId))
+                {
+                    context.Fail("Token does not identify a user.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<SocDbContext>();
+                var isActive = await db.Users
+                    .AsNoTracking()
+                    .AnyAsync(user => user.Id == userId && user.IsActive, context.HttpContext.RequestAborted);
+
+                if (!isActive)
+                    context.Fail("Account is inactive.");
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -235,6 +254,7 @@ app.MapCreateNationalIncidentEndpoint(); // US-10
 app.MapRegisterUserEndpoint();        // US-02
 app.MapVerifyRegistrationEndpoint();  // US-02
 app.MapLoginUserEndpoint();           // US-02
+app.MapAccountEndpoints();            // US-03
 app.MapIngestAlertEndpoint();         // US-05
 app.MapGetAlertsEndpoint();           // US-06
 
