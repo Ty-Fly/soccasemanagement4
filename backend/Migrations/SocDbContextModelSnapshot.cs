@@ -98,6 +98,10 @@ namespace backend.Migrations
                     b.Property<int?>("AssignedToUserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("ClosedAt")
                         .HasColumnType("datetime2");
 
@@ -110,6 +114,10 @@ namespace backend.Migrations
 
                     b.Property<int?>("HandoverItemId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Impact")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsFalsePositive")
                         .HasColumnType("bit");
@@ -129,6 +137,10 @@ namespace backend.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Triage")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
