@@ -46,12 +46,13 @@ export async function http(path, { method = 'GET', body, auth = true, signal } =
   }
 
   if (!response.ok) {
-    const message =
+    const detail =
       (typeof data === 'string' && data) ||
       data?.detail ||
       data?.title ||
       data?.message ||
-      `Verzoek mislukt (${response.status})`
+      'Verzoek mislukt'
+    const message = `HTTP ${response.status}: ${detail}`
     throw new ApiError(response.status, message, data)
   }
 

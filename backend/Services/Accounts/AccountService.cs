@@ -83,7 +83,7 @@ public sealed class AccountService(
         if (await db.Users.AnyAsync(user => user.Email == email, cancellationToken))
             return new CreateAccountResult(CreateAccountStatus.EmailConflict);
 
-        var tenantId = role == User.UserRole.Client ? request.TenantId : 0;
+        int? tenantId = role == User.UserRole.Client ? request.TenantId : null;
         if (role == User.UserRole.Client
             && (tenantId is null || !await db.Tenants.AnyAsync(tenant => tenant.Id == tenantId, cancellationToken)))
         {
