@@ -17,11 +17,13 @@ public static class GetCasesEndpoint
         DateTime CreatedAt,
         DateTime SlaStartAt,
         DateTime SlaDeadlineAt,
+        DateTime? FirstResponseAt,
         DateTime? ClosedAt,
         int? AssignedToUserId,
         string? AssignedToName,
         string TenantName,
-        int AlertCount
+        int AlertCount,
+        DateTime ServerTimeUtc
     );
 
     public static IEndpointRouteBuilder MapGetCasesEndpoint(
@@ -32,6 +34,9 @@ public static class GetCasesEndpoint
             SocDbContext db,
             CancellationToken ct) =>
         {
+            // Eén server-tijdstip voor alle cases in deze response.
+            var serverTimeUtc = DateTime.UtcNow;
+
             var query = db.Cases
                 .AsNoTracking()
                 .AsQueryable();
@@ -54,6 +59,7 @@ public static class GetCasesEndpoint
                     c.CreatedAt,
                     c.SlaStartAt,
                     c.SlaDeadlineAt,
+                    c.FirstResponseAt,
                     c.ClosedAt,
                     c.AssignedToUserId,
                     c.AssignedToUser != null
@@ -63,7 +69,8 @@ public static class GetCasesEndpoint
                         .Where(t => t.Id == c.TenantId)
                         .Select(t => t.Name)
                         .FirstOrDefault() ?? "Onbekende klant",
-                    c.Alerts.Count()
+                    c.Alerts.Count(),
+                    serverTimeUtc
                 ))
                 .ToListAsync(ct);
 
@@ -72,7 +79,7 @@ public static class GetCasesEndpoint
         .RequireAuthorization("EmployeeOnly")
         .WithName("GetCases")
         .WithTags("Cases")
-        .WithSummary("Haalt cases op voor SOC-medewerkers");
+        .WithSummary("Haalt cases inclusief SLA-informatie op voor SOC-medewerkers");
 
         return app;
     }

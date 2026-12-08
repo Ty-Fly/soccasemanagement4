@@ -232,6 +232,7 @@ app.MapCreateHandoverItem();          // US-22
 app.MapGetActiveHandoverReport();     // US-22/23
 app.MapAssignCaseEndpoints();         // US-11
 app.MapCreateNationalIncidentEndpoint(); // US-10
+app.MapSendCaseMessageEndpoint();
 app.MapGetCasesEndpoint();             // US-12
 app.MapGetCaseObservablesEndpoint();
 app.MapRegisterUserEndpoint();        // US-02
