@@ -27,16 +27,57 @@ function addEntry(db, c, type, content, user, extra = {}) {
   return entry
 }
 
+
 export async function listCases({ includeClosed = false } = {}) {
+  if (isLive) {
+    assertEmployee()
+
+    const query = new URLSearchParams()
+
+    if (includeClosed) {
+      query.set('includeClosed', 'true')
+    }
+
+    const suffix = query.toString()
+      ? `?${query.toString()}`
+      : ''
+
+    const cases = await http(`/api/cases${suffix}`)
+
+    return cases.map((c) => ({
+      ...c,
+
+      // Klantgegevens voor het case-overzicht
+      tenant: c.tenant ?? {
+        id: c.tenantId,
+        name: c.tenantName,
+      },
+
+      // Medewerkergegevens voor het case-overzicht
+      assignedTo: c.assignedTo ?? (
+        c.assignedToUserId
+          ? {
+              id: c.assignedToUserId,
+              name: c.assignedToName,
+            }
+          : null
+      ),
+    }))
+  }
+
+  // Bestaande mockfunctionaliteit blijft behouden.
   await delay()
   assertEmployee()
+
   const db = getDb()
+
   return clone(
     db.cases
       .filter((c) => (includeClosed ? !c.historical : c.status !== 'Gesloten'))
       .map((c) => enrich(db, c)),
   )
 }
+
 
 export async function getCase(id) {
   await delay(80)

@@ -1,4 +1,3 @@
-
 using backend.Data;
 using backend.Hubs;
 using backend.Models;

@@ -8,46 +8,52 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services.Ingest;
 
-/// <summary>
-/// US-xx: ons eigen, algemene alertformaat ("het contract").
-/// Velden zijn nullable zodat we zelf een nette 400 met uitleg kunnen geven.
-/// Een tenantId in de body wordt bewust NIET gelezen.
-/// </summary>
+public sealed record IngestObservableRequest(
+    string? Type,
+    string? Value,
+    string? Role);
+
 public sealed record IngestAlertRequest(
     string? ExternalId,
     string? Title,
     Alert.AlertSeverity? Severity,
     DateTime? DetectedAt,
-    JsonElement? Raw);
+    JsonElement? Raw,
+    List<IngestObservableRequest>? Observables = null);
 
 public sealed record IngestResult(Alert Alert, bool IsDuplicate);
 
 public interface IIngestService
 {
-    Task<IngestResult> IngestAsync(int tenantId, string source, IngestAlertRequest request, CancellationToken ct);
+    Task<IngestResult> IngestAsync(
+        int tenantId,
+        string source,
+        IngestAlertRequest request,
+        CancellationToken ct);
 }
 
-/// <summary>
-/// Eén plek voor de ingest-regels. Het endpoint, de simulator en latere adapters
-/// (bijv. voor de SIEM van de leraar) roepen allemaal deze service aan.
-/// </summary>
 public sealed class IngestService(
     SocDbContext db,
     IHubContext<SocHub> hub,
     ILogger<IngestService> logger) : IIngestService
 {
-    public async Task<IngestResult> IngestAsync(int tenantId, string source, IngestAlertRequest request, CancellationToken ct)
+    public async Task<IngestResult> IngestAsync(
+        int tenantId,
+        string source,
+        IngestAlertRequest request,
+        CancellationToken ct)
     {
         var externalId = request.ExternalId!.Trim();
 
-        // 1. Dubbele alert? Geef de bestaande terug (idempotent: een bron mag veilig opnieuw sturen)
-        var existing = await FindExistingAsync(tenantId, source, externalId, ct);
+        var existing = await FindExistingAsync(
+            tenantId, source, externalId, ct);
+
         if (existing is not null)
             return new IngestResult(existing, IsDuplicate: true);
 
         var alert = new Alert
         {
-            TenantId = tenantId,                        // uit de API-key, nooit uit de body
+            TenantId = tenantId,
             Source = source,
             ExternalId = externalId,
             Message = request.Title!.Trim(),
@@ -55,45 +61,93 @@ public sealed class IngestService(
             DetectedAt = ToUtc(request.DetectedAt),
             RawPayload = request.Raw?.GetRawText(),
             Status = Alert.AlertStatus.Open,
-            CreatedAt = DateTime.UtcNow                 // SLA-start: altijd de server-tijd
+            CreatedAt = DateTime.UtcNow
         };
+
+        // De tenant wordt altijd van de alert overgenomen.
+        if (request.Observables is not null)
+        {
+            foreach (var item in request.Observables)
+            {
+                alert.Observables.Add(new Observable
+                {
+                    TenantId = tenantId,
+                    Type = item.Type!.Trim(),
+                    Value = item.Value!.Trim(),
+                    Role = item.Role!.Trim(),
+                    CreatedAt = DateTime.UtcNow,
+                    Alert = alert
+                });
+            }
+        }
+
+        await using var transaction =
+            await db.Database.BeginTransactionAsync(ct);
 
         db.Alerts.Add(alert);
 
         try
         {
+            // Alert en observables worden samen opgeslagen.
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException)
         {
-            // Race condition: een identiek request was ons net voor en de unieke index hield ons tegen
+            await transaction.RollbackAsync(ct);
+
+            foreach (var observable in alert.Observables)
+                db.Entry(observable).State = EntityState.Detached;
+
             db.Entry(alert).State = EntityState.Detached;
-            existing = await FindExistingAsync(tenantId, source, externalId, ct);
-            if (existing is null) throw;               // een andere databasefout: niet verbergen
+
+            // Een identiek verzoek kan door een andere aanvraag
+            // net eerder zijn opgeslagen.
+            existing = await FindExistingAsync(
+                tenantId, source, externalId, ct);
+
+            if (existing is null)
+                throw;
+
             return new IngestResult(existing, IsDuplicate: true);
         }
 
-        logger.LogInformation("Alert {AlertId} ontvangen van {Source} voor tenant {TenantId}",
-            alert.Id, source, tenantId);
+        logger.LogInformation(
+            "Alert {AlertId} ontvangen van {Source} voor tenant {TenantId}, met {ObservableCount} observables",
+            alert.Id,
+            source,
+            tenantId,
+            alert.Observables.Count);
 
-        // 2. Pas NA het opslaan realtime melden (NFR-03), en alleen aan medewerkers
+        // Realtime melden nadat de database-transactie is afgerond.
         await hub.Clients
             .Group(SocHub.EmployeesGroup)
-            .SendAsync(SocHubEvents.AlertReceived, AlertSummary.From(alert), ct);
+            .SendAsync(
+                SocHubEvents.AlertReceived,
+                AlertSummary.From(alert),
+                ct);
 
         return new IngestResult(alert, IsDuplicate: false);
     }
 
-    private Task<Alert?> FindExistingAsync(int tenantId, string source, string externalId, CancellationToken ct) =>
-        db.Alerts.AsNoTracking().FirstOrDefaultAsync(a =>
-            a.TenantId == tenantId && a.Source == source && a.ExternalId == externalId, ct);
+    private Task<Alert?> FindExistingAsync(
+        int tenantId,
+        string source,
+        string externalId,
+        CancellationToken ct) =>
+        db.Alerts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                a => a.TenantId == tenantId
+                     && a.Source == source
+                     && a.ExternalId == externalId,
+                ct);
 
-    // "2026-11-17T09:00:00Z" komt binnen als Utc, maar zonder "Z" als Unspecified.
-    // Die laatste behandelen we als UTC in plaats van als lokale servertijd.
     private static DateTime? ToUtc(DateTime? value) => value switch
     {
         null => null,
-        { Kind: DateTimeKind.Unspecified } d => DateTime.SpecifyKind(d, DateTimeKind.Utc),
+        { Kind: DateTimeKind.Unspecified } d =>
+            DateTime.SpecifyKind(d, DateTimeKind.Utc),
         var d => d.Value.ToUniversalTime()
     };
 }

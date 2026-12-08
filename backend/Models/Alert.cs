@@ -10,7 +10,6 @@ public sealed class Alert
         Linked
     }
 
-    // US-xx: ernst volgens de bron, zodat analisten kunnen prioriteren
     public enum AlertSeverity
     {
         Low,
@@ -21,25 +20,26 @@ public sealed class Alert
 
     public int Id { get; set; }
     public int TenantId { get; set; }
+
     public string Message { get; set; } = null!;
     public AlertStatus Status { get; set; } = AlertStatus.Open;
 
-    // Ontvangsttijdstip bij ONS (UTC). Start van de SLA (zie US-08), altijd door de server gezet.
     public DateTime CreatedAt { get; set; }
 
-    // US-05: herkomst en context van de alert
-    public string Source { get; set; } = "manual";      // naam van de API-key/bron
-    public string? ExternalId { get; set; }             // ID in het bronsysteem, voor dubbele alerts
-    public AlertSeverity Severity { get; set; } = AlertSeverity.Medium;
-    public DateTime? DetectedAt { get; set; }           // tijdstip volgens de bron (UTC)
-    public string? RawPayload { get; set; }             // originele JSON als bewijs
+    public string Source { get; set; } = "manual";
+    public string? ExternalId { get; set; }
 
-    // US-07
+    public AlertSeverity Severity { get; set; } = AlertSeverity.Medium;
+    public DateTime? DetectedAt { get; set; }
+    public string? RawPayload { get; set; }
+
     public DateTime? ClosedAt { get; set; }
     public int? ClosedByUserId { get; set; }
     public User? ClosedByUser { get; set; }
 
-    // US-08 & US-09
     public int? CaseId { get; set; }
     public Case? Case { get; set; }
+
+    public ICollection<Observable> Observables { get; set; }
+        = new List<Observable>();
 }

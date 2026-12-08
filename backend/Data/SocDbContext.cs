@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using backend.Models;
 
@@ -20,22 +21,26 @@ public sealed class SocDbContext : DbContext
     public DbSet<TimelineEntry> TimelineEntries => Set<TimelineEntry>();
     public DbSet<HandoverItem> HandoverItems => Set<HandoverItem>();
 
-    //US05: Voor het opslaan van IngestApiKeys per klant/tentant
+    // US05: Voor het opslaan van IngestApiKeys per klant/tenant
     public DbSet<IngestApiKey> IngestApiKeys => Set<IngestApiKey>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Applies all configurations from the files in "Configurations" folder
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SocDbContext).Assembly);
+        base.OnModelCreating(modelBuilder);
 
-        // US-02 (Kuray): e-mail is uniek. Max. 254 tekens, want SQL Server kan geen index op nvarchar(max) maken.
-        modelBuilder.Entity<User>()
-            .Property(user => user.Email)
-            .HasMaxLength(254);
-        modelBuilder.Entity<User>()
-            .HasIndex(user => user.Email)
-            .IsUnique();
-        modelBuilder.Entity<User>()
-            .Property(user => user.LastTwoFactorCounter)
-            .HasDefaultValue(-1L);
+        // US-12: Een Observable hoort bij een Alert
+        modelBuilder.Entity<Observable>()
+            .HasOne(observable => observable.Alert)
+            .WithMany(alert => alert.Observables)
+            .HasForeignKey(observable => observable.AlertId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // US-12: Index voor het zoeken van Observables per klant en Alert
+        modelBuilder.Entity<Observable>()
+            .HasIndex(observable => new
+            {
+                observable.TenantId,
+                observable.AlertId
+            });
     }
 }

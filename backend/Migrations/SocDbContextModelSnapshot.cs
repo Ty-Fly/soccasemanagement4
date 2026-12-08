@@ -84,7 +84,7 @@ namespace backend.Migrations
                         .IsUnique()
                         .HasFilter("[ExternalId] IS NOT NULL");
 
-                    b.ToTable("Alerts");
+                    b.ToTable("Alerts", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.Case", b =>
@@ -133,7 +133,7 @@ namespace backend.Migrations
 
                     b.HasIndex("AssignedToUserId");
 
-                    b.ToTable("Cases");
+                    b.ToTable("Cases", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.HandoverReport", b =>
@@ -160,7 +160,7 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("HandoverReports");
+                    b.ToTable("HandoverReports", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.Observable", b =>
@@ -187,7 +187,7 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Observables");
+                    b.ToTable("Observables", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.Tenant", b =>
@@ -204,7 +204,7 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Tenants");
+                    b.ToTable("Tenants", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.TimelineEntry", b =>
@@ -245,7 +245,7 @@ namespace backend.Migrations
 
                     b.HasIndex("CaseId", "CreatedAt");
 
-                    b.ToTable("TimelineEntries");
+                    b.ToTable("TimelineEntries", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.User", b =>
@@ -276,7 +276,7 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", (string)null);
                 });
 
             modelBuilder.Entity("backend.Models.Alert", b =>
