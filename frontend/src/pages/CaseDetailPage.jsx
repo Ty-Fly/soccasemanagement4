@@ -1,6 +1,6 @@
 // Case-detail: US-11 t/m US-21 en US-27
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import * as api from '../api/cases'
 import { useAuth } from '../auth/AuthContext'
 import { useQuery, useAction, useNow } from '../lib/hooks'
@@ -346,6 +346,7 @@ function ClientContext({ tenant }) {
 
 export default function CaseDetailPage() {
   const id = Number(useParams().id)
+  const navigate = useNavigate()
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'timeline'
@@ -408,7 +409,7 @@ export default function CaseDetailPage() {
                 <option value="">Overdragen aan…</option>
                 {colleagues.data?.filter((u) => u.id !== c.assignedToUserId && u.role !== 'AccountManager').map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>
-              <button className="btn danger" disabled={action.pending} onClick={() => action.run(() => api.closeCaseAsFalsePositive(c.id))}>Sluiten als false positive</button>
+              <button className="btn danger" disabled={action.pending} onClick={() => action.run(async () => { await api.closeCaseAsFalsePositive(c.id); navigate('/cases') })}>Sluiten als false positive</button>
             </div>
           )}
           {closed && <span className="small muted">Gesloten op {formatDateTime(c.closedAt)}{c.isFalsePositive ? ' als false positive' : ''}</span>}
