@@ -399,7 +399,28 @@ function TriageForm({ caseItem, readOnly, onRefresh }) {
   )
 }
 
+function isSafeExternalUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
+  try {
+    const parsed = new URL(rawUrl.trim())
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 function ClientContext({ tenant }) {
+  const rawUrls = tenant?.environmentUrls ?? tenant?.urls ?? []
+  const envLinks = rawUrls
+    .map((item) => {
+      if (typeof item === 'string') return { href: item, label: item }
+      if (item && typeof item === 'object') return { href: item.url, label: item.label || item.url }
+      return null
+    })
+    .filter((x) => x && isSafeExternalUrl(x.href))
+
+  const keystoreRef = tenant?.keystoreReference ?? tenant?.keystoreRef
+
   return (
     <section className="panel">
       <div className="panel-head"><h2>Klantomgeving</h2></div>
@@ -407,12 +428,24 @@ function ClientContext({ tenant }) {
         <dl className="kv">
           <dt>Omgevingen</dt>
           <dd className="link-list">
-            {tenant.urls.map((u) => <a key={u.url} href={u.url} target="_blank" rel="noreferrer">{u.label}</a>)}
+            {envLinks.length > 0 ? (
+              envLinks.map((u) => (
+                <a key={u.href} href={u.href} target="_blank" rel="noopener noreferrer">
+                  {u.label}
+                </a>
+              ))
+            ) : (
+              <span className="small muted">Geen omgevings-URL's ingesteld</span>
+            )}
           </dd>
           <dt>Keystore</dt>
-          <dd className="mono">{tenant.keystoreRef}</dd>
-          <dt>Contact</dt>
-          <dd>{tenant.contact}</dd>
+          <dd className="mono">{keystoreRef || 'Geen verwijzing ingesteld'}</dd>
+          {tenant?.contact && (
+            <>
+              <dt>Contact</dt>
+              <dd>{tenant.contact}</dd>
+            </>
+          )}
         </dl>
       </div>
     </section>
