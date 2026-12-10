@@ -42,4 +42,7 @@ public sealed class Alert
     // US-08 & US-09
     public int? CaseId { get; set; }
     public Case? Case { get; set; }
+
+    // US-12: observables die met de alert zijn meegestuurd
+    public ICollection<Observable> Observables { get; set; } = new List<Observable>();
 }

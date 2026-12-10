@@ -15,7 +15,7 @@ public static class IngestAlertEndpoint
             .RequireAuthorization("IngestOnly")
             .WithName("IngestAlert")
             .WithTags("Ingest")
-            .WithSummary("Ontvangt een alert van een externe bron (US-xx)")
+            .WithSummary("Ontvangt een alert van een externe bron, met optionele observables (US-05, US-12)")
             .WithDescription("Authenticatie met header X-Api-Key. De klant wordt bepaald door de key. " +
                              "Een alert met een bekende externalId wordt niet opnieuw aangemaakt (200, duplicate = true).")
             .Produces<IngestAlertResponse>(StatusCodes.Status201Created)
@@ -71,6 +71,35 @@ public static class IngestAlertEndpoint
 
         if (r.DetectedAt is { } d && d.ToUniversalTime() > DateTime.UtcNow.AddMinutes(5))
             errors["detectedAt"] = ["Mag niet in de toekomst liggen."];
+
+        // US-12: observables zijn optioneel, maar als ze er zijn moeten ze compleet zijn
+        if (r.Observables is { Count: > 100 })
+            errors["observables"] = ["Maximaal 100 observables per alert."];
+
+        for (var i = 0; i < (r.Observables?.Count ?? 0); i++)
+        {
+            var o = r.Observables![i];
+            if (o is null)
+            {
+                errors[$"observables[{i}]"] = ["Observable mag niet leeg zijn."];
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(o.Type))
+                errors[$"observables[{i}].type"] = ["Type is verplicht."];
+            else if (o.Type.Length > 100)
+                errors[$"observables[{i}].type"] = ["Maximaal 100 tekens."];
+
+            if (string.IsNullOrWhiteSpace(o.Value))
+                errors[$"observables[{i}].value"] = ["Waarde is verplicht."];
+            else if (o.Value.Length > 2048)
+                errors[$"observables[{i}].value"] = ["Maximaal 2048 tekens."];
+
+            if (string.IsNullOrWhiteSpace(o.Role))
+                errors[$"observables[{i}].role"] = ["Rol is verplicht."];
+            else if (o.Role.Length > 100)
+                errors[$"observables[{i}].role"] = ["Maximaal 100 tekens."];
+        }
 
         return errors;
     }

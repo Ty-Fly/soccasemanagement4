@@ -27,7 +27,23 @@ function addEntry(db, c, type, content, user, extra = {}) {
   return entry
 }
 
+// GET /api/cases (Nuseema, US-12/US-14)
 export async function listCases({ includeClosed = false } = {}) {
+  if (isLive) {
+    assertEmployee()
+    const cases = await http(`/api/cases${includeClosed ? '?includeClosed=true' : ''}`)
+    const receivedAt = Date.now()
+    return cases.map((c) => {
+      const serverTime = new Date(c.serverTimeUtc).getTime()
+      return {
+        ...c,
+        // Verschil tussen server- en browserklok, zodat de SLA-timer met servertijd rekent
+        serverTimeOffsetMs: Number.isFinite(serverTime) ? serverTime - receivedAt : 0,
+        tenant: c.tenant ?? { id: c.tenantId, name: c.tenantName },
+        assignedTo: c.assignedTo ?? (c.assignedToUserId ? { id: c.assignedToUserId, name: c.assignedToName } : null),
+      }
+    })
+  }
   await delay()
   assertEmployee()
   const db = getDb()
@@ -184,10 +200,15 @@ export async function addNote(id, text) {
 
 // US-27 + US-16: bericht van het SOC aan de klant; het eerste stopt de SLA-timer
 // US-26: bericht van de klant aan het SOC
+// POST /api/cases/{id}/messages (Nuseema, US-14): de eerste SOC-reactie stopt de SLA
 export async function sendMessage(id, text) {
+  if (!text?.trim()) throw new ValidationError('Schrijf eerst een bericht.')
+  if (isLive) {
+    const result = await http(`/api/cases/${id}/messages`, { method: 'POST', body: { content: text.trim() } })
+    return { ...result, stoppedSla: result.slaStopped }
+  }
   await delay()
   const user = currentUser()
-  if (!text.trim()) throw new ValidationError('Schrijf eerst een bericht.')
   const fromClient = user.role === 'Client'
   const db = getDb()
   assertVisible(db.cases.find((x) => x.id === id))
@@ -203,7 +224,7 @@ export async function sendMessage(id, text) {
   })
   const c = db.cases.find((x) => x.id === id)
   emit(EVENTS.MessageReceived, { caseId: id, fromClient, assignedToUserId: c.assignedToUserId, tenantId: c.tenantId })
-  return { stoppedSla }
+  return { stoppedSla, slaStopped: stoppedSla }
 }
 
 // US-19: stap afvinken

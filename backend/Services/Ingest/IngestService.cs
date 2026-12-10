@@ -18,7 +18,11 @@ public sealed record IngestAlertRequest(
     string? Title,
     Alert.AlertSeverity? Severity,
     DateTime? DetectedAt,
-    JsonElement? Raw);
+    JsonElement? Raw,
+    List<IngestObservableRequest>? Observables = null);   // US-12: optioneel
+
+// US-12: een observable zoals de bron hem meestuurt (bijv. IP, domein, hash)
+public sealed record IngestObservableRequest(string? Type, string? Value, string? Role);
 
 public sealed record IngestResult(Alert Alert, bool IsDuplicate);
 
@@ -58,6 +62,23 @@ public sealed class IngestService(
             CreatedAt = DateTime.UtcNow                 // SLA-start: altijd de server-tijd
         };
 
+        // US-12: observables krijgen de tenant van de alert, nooit uit de body.
+        // SaveChanges slaat alert en observables samen in één transactie op.
+        if (request.Observables is not null)
+        {
+            foreach (var item in request.Observables)
+            {
+                alert.Observables.Add(new Observable
+                {
+                    TenantId = tenantId,
+                    Type = item.Type!.Trim(),
+                    Value = item.Value!.Trim(),
+                    Role = item.Role!.Trim(),
+                    CreatedAt = alert.CreatedAt
+                });
+            }
+        }
+
         db.Alerts.Add(alert);
 
         try
@@ -67,14 +88,16 @@ public sealed class IngestService(
         catch (DbUpdateException)
         {
             // Race condition: een identiek request was ons net voor en de unieke index hield ons tegen
+            foreach (var observable in alert.Observables)
+                db.Entry(observable).State = EntityState.Detached;
             db.Entry(alert).State = EntityState.Detached;
             existing = await FindExistingAsync(tenantId, source, externalId, ct);
             if (existing is null) throw;               // een andere databasefout: niet verbergen
             return new IngestResult(existing, IsDuplicate: true);
         }
 
-        logger.LogInformation("Alert {AlertId} ontvangen van {Source} voor tenant {TenantId}",
-            alert.Id, source, tenantId);
+        logger.LogInformation("Alert {AlertId} ontvangen van {Source} voor tenant {TenantId}, met {ObservableCount} observables",
+            alert.Id, source, tenantId, alert.Observables.Count);
 
         // 2. Pas NA het opslaan realtime melden (NFR-03), en alleen aan medewerkers.
         //    US-06: zelfde vorm als GET /api/alerts, inclusief klantnaam.
