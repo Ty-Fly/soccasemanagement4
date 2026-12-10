@@ -1,4 +1,3 @@
-using System.Text.Json;
 using backend.Data;
 using backend.Features.Alerts;
 using backend.Hubs;
@@ -7,22 +6,6 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services.Ingest;
-
-/// <summary>
-/// US-xx: ons eigen, algemene alertformaat ("het contract").
-/// Velden zijn nullable zodat we zelf een nette 400 met uitleg kunnen geven.
-/// Een tenantId in de body wordt bewust NIET gelezen.
-/// </summary>
-public sealed record IngestAlertRequest(
-    string? ExternalId,
-    string? Title,
-    Alert.AlertSeverity? Severity,
-    DateTime? DetectedAt,
-    JsonElement? Raw,
-    List<IngestObservableRequest>? Observables = null);   // US-12: optioneel
-
-// US-12: een observable zoals de bron hem meestuurt (bijv. IP, domein, hash)
-public sealed record IngestObservableRequest(string? Type, string? Value, string? Role);
 
 public sealed record IngestResult(Alert Alert, bool IsDuplicate);
 
@@ -57,7 +40,9 @@ public sealed class IngestService(
             Message = request.Title!.Trim(),
             Severity = request.Severity ?? Alert.AlertSeverity.Medium,
             DetectedAt = ToUtc(request.DetectedAt),
-            RawPayload = request.Raw?.GetRawText(),
+            RawPayload = request.Raw?.GetRawText(),         // US-05 AC 4: de hele originele payload
+            ClassUid = request.ClassUid,
+            ClassName = request.ClassName,
             Status = Alert.AlertStatus.Open,
             CreatedAt = DateTime.UtcNow                 // SLA-start: altijd de server-tijd
         };

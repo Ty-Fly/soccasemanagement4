@@ -8,7 +8,7 @@ namespace backend.Services.Ingest;
 
 /// <summary>
 /// US-05/US-06 (alleen Development): bootst de SIEM/EDR van de klanten na.
-/// Maakt om de paar seconden een alert aan via dezelfde IngestService als POST /api/ingest/alerts.
+/// Maakt om de paar seconden een alert aan via dezelfde IngestService als POST /api/alerts/ingest.
 /// De alert wordt dus echt opgeslagen en gaat via SignalR (AlertReceived) naar het dashboard.
 /// Aan/uit, tempo en maximum: "AlertSimulator" in appsettings.Development.json.
 /// Aanzetten voor jezelf (niet voor het hele team):
@@ -96,7 +96,8 @@ public sealed class AlertSimulator(
             finding_info = new { title = template.Type, uid = externalId }
         });
 
-        var request = new IngestAlertRequest(externalId, template.Type, severity, detectedAt, raw);
+        var request = new IngestAlertRequest(externalId, template.Type, severity, detectedAt, raw,
+            ClassUid: template.ClassUid, ClassName: template.ClassName);
         var result = await ingest.IngestAsync(source.TenantId, source.Name, request, ct);
 
         logger.LogInformation("AlertSimulator: alert {AlertId} ({Severity}) voor tenant {TenantId}: {Type}",

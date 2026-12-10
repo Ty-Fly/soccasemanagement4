@@ -19,53 +19,74 @@ POST {{backend_HostAddress}}/api/alerts/1/promote
 Authorization: Bearer {{token}}
 
 
-### ===== US-xx: Ingest API =====
-### Alert insturen als SIEM van klant A -> 201
-POST {{backend_HostAddress}}/api/ingest/alerts
+### ===== US-05: Ingest API (OCSF) =====
+### AC 1: geldige OCSF-alert als SIEM van klant A -> 201, opgeslagen bij klant A
+POST {{backend_HostAddress}}/api/alerts/ingest
 X-Api-Key: dev-ingest-klant-a
 Content-Type: application/json
 
 {
-  "externalId": "SIEM-1001",
-  "title": "Verdachte login vanuit onbekend land",
+  "class_uid": 2004,
+  "class_name": "Detection Finding",
+  "severity_id": 4,
   "severity": "High",
-  "detectedAt": "2026-11-17T09:00:00Z",
-  "raw": { "user": "j.jansen", "ip": "203.0.113.10" }
+  "time": 1765962000000,
+  "message": "Verdachte login vanuit onbekend land",
+  "metadata": { "uid": "SIEM-1001", "version": "1.3.0", "product": { "name": "Entra ID Protection" } },
+  "finding_info": { "uid": "SIEM-1001", "title": "Verdachte login vanuit onbekend land" },
+  "observables": [
+    { "name": "src_endpoint.ip", "type": "IP Address", "type_id": 2, "value": "203.0.113.10" },
+    { "name": "actor.user.name", "type_id": 4, "value": "j.jansen" }
+  ]
 }
 
 ### Exact hetzelfde nog een keer -> 200, duplicate = true
-POST {{backend_HostAddress}}/api/ingest/alerts
+POST {{backend_HostAddress}}/api/alerts/ingest
 X-Api-Key: dev-ingest-klant-a
 Content-Type: application/json
 
-{ "externalId": "SIEM-1001", "title": "Verdachte login vanuit onbekend land", "severity": "High" }
+{ "class_uid": 2004, "severity_id": 4, "time": 1765962000000, "metadata": { "uid": "SIEM-1001" }, "finding_info": { "title": "Verdachte login vanuit onbekend land" } }
 
 ### Proberen bij klant B te komen via de body -> tenantId blijft die van klant A
-POST {{backend_HostAddress}}/api/ingest/alerts
+POST {{backend_HostAddress}}/api/alerts/ingest
 X-Api-Key: dev-ingest-klant-a
 Content-Type: application/json
 
-{ "externalId": "SIEM-1002", "title": "Test tenant-scheiding", "tenantId": 2 }
+{ "class_uid": 2004, "severity_id": 2, "time": 1765962000000, "metadata": { "uid": "SIEM-1002" }, "message": "Test tenant-scheiding", "tenantId": 2 }
 
-### Zonder key -> 401
-POST {{backend_HostAddress}}/api/ingest/alerts
+### AC 2: geen geldige OCSF -> 400, met per ongeldig veld een melding (class_uid, severity_id, time, metadata.uid)
+POST {{backend_HostAddress}}/api/alerts/ingest
+X-Api-Key: dev-ingest-klant-a
 Content-Type: application/json
 
-{ "externalId": "SIEM-1003", "title": "Geen key" }
+{ "class_uid": "Detection Finding", "severity_id": 7, "metadata": { }, "message": "Ongeldige alert" }
 
-### Met een analist-JWT in plaats van een key -> 401
-POST {{backend_HostAddress}}/api/ingest/alerts
+### AC 2: oude (niet-OCSF) formaat -> 400
+POST {{backend_HostAddress}}/api/alerts/ingest
+X-Api-Key: dev-ingest-klant-a
+Content-Type: application/json
+
+{ "externalId": "SIEM-1005", "title": "Oud formaat", "severity": "High" }
+
+### AC 3: zonder key -> 401
+POST {{backend_HostAddress}}/api/alerts/ingest
+Content-Type: application/json
+
+{ "class_uid": 2004, "severity_id": 3, "time": 1765962000000, "metadata": { "uid": "SIEM-1003" }, "message": "Geen key" }
+
+### AC 3: ongeldige key -> 401
+POST {{backend_HostAddress}}/api/alerts/ingest
+X-Api-Key: bestaat-niet
+Content-Type: application/json
+
+{ "class_uid": 2004, "severity_id": 3, "time": 1765962000000, "metadata": { "uid": "SIEM-1006" }, "message": "Verkeerde key" }
+
+### AC 3: met een analist-JWT in plaats van een key -> 401
+POST {{backend_HostAddress}}/api/alerts/ingest
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "externalId": "SIEM-1004", "title": "Verkeerde soort login" }
-
-### Lege titel -> 400 met uitleg
-POST {{backend_HostAddress}}/api/ingest/alerts
-X-Api-Key: dev-ingest-klant-a
-Content-Type: application/json
-
-{ "externalId": "SIEM-1005", "title": "" }
+{ "class_uid": 2004, "severity_id": 3, "time": 1765962000000, "metadata": { "uid": "SIEM-1004" }, "message": "Verkeerde soort login" }
 
 ### API-key op een ander endpoint -> 401 (least privilege)
 PATCH {{backend_HostAddress}}/api/alerts/1/close

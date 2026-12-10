@@ -33,6 +33,8 @@ public sealed class Alert
     public AlertSeverity Severity { get; set; } = AlertSeverity.Medium;
     public DateTime? DetectedAt { get; set; }           // tijdstip volgens de bron (UTC)
     public string? RawPayload { get; set; }             // originele JSON als bewijs
+    public int? ClassUid { get; set; }                  // OCSF-klasse, bijv. 2004
+    public string? ClassName { get; set; }              // bijv. "Detection Finding"
 
     // US-07
     public DateTime? ClosedAt { get; set; }
