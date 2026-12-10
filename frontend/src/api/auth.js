@@ -2,9 +2,10 @@
 //   POST /api/register         { email, password }        -> 202 { secret, provisioningUri }
 //   POST /api/register/verify  { email, password, code }  -> 204
 //   POST /api/login            { email, password, code }  -> 200 { token }
-// Daarnaast een demo-login zonder backend, voor de presentatie.
+// Demo-login gebruikt mockdata of een JWT van de development-backend.
 import { http, ApiError, isBackendUnreachable } from './http'
 import { sessionFromToken } from '../auth/session'
+import { isLive } from '../config'
 import { getDb } from './mock/db'
 
 function friendly(error, context) {
@@ -67,12 +68,31 @@ export async function setInvitationPassword({ token, password }) {
   }
 }
 
-// Demo: inloggen als een van de fictieve gebruikers uit de mock-store
 export function demoAccounts() {
+  if (isLive && !import.meta.env.DEV) return []
   return getDb().users.filter((u) => u.active && [1, 3, 4, 5, 6, 7].includes(u.id))
 }
 
-export function demoSession(userId) {
-  const u = getDb().users.find((x) => x.id === userId)
+export async function demoSession(userId) {
+  const u = demoAccounts().find((account) => account.id === userId)
+  if (!u) throw new Error('Dit demo-account is niet beschikbaar.')
+
+  if (isLive) {
+    try {
+      const { token } = await http('/api/dev/token', {
+        method: 'POST',
+        auth: false,
+        body: { email: u.email },
+      })
+      const session = sessionFromToken(token)
+      return { ...session, email: session.email || u.email }
+    } catch (error) {
+      const message = error instanceof ApiError && error.status === 404
+        ? 'Dit demo-account is niet beschikbaar. Controleer of de backend in Development draait en de demoaccounts aanwezig zijn.'
+        : 'Demo-login mislukt. Controleer of de Development-backend bereikbaar is en probeer opnieuw.'
+      throw new Error(message, { cause: error })
+    }
+  }
+
   return { token: null, source: 'demo', userId: u.id, tenantId: u.tenantId, role: u.role, email: u.email, name: u.name, expiresAt: null }
 }

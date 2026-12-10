@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '', code: '' })
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
+  const accounts = demoAccounts()
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: k === 'code' ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value }))
 
@@ -44,10 +45,18 @@ export default function LoginPage() {
     }
   }
 
-  function demo(userId) {
-    const session = demoSession(userId)
-    signIn(session)
-    navigate(homeFor(session.role))
+  async function demo(userId) {
+    setError(null)
+    setPending(true)
+    try {
+      const session = await demoSession(userId)
+      signIn(session)
+      navigate(homeFor(session.role))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setPending(false)
+    }
   }
 
   return (
@@ -80,15 +89,19 @@ export default function LoginPage() {
             </p>
           </form>
 
-          <div className="divider">of gebruik een demo-account</div>
-          <div className="demo-list">
-            {demoAccounts().map((u) => (
-              <button key={u.id} className="demo-account" onClick={() => demo(u.id)}>
-                <b>{ROLE_LABELS[u.role]}</b>
-                <span>{u.name}</span>
-              </button>
-            ))}
-          </div>
+          {accounts.length > 0 && (
+            <>
+              <div className="divider">of gebruik een demo-account</div>
+              <div className="demo-list">
+                {accounts.map((u) => (
+                  <button key={u.id} className="demo-account" disabled={pending} onClick={() => demo(u.id)}>
+                    <b>{ROLE_LABELS[u.role]}</b>
+                    <span>{u.name}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </main>
     </div>

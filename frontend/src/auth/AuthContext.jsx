@@ -1,11 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { clearSession, getSession, saveSession } from './session'
 import { startRealtime, stopRealtime } from '../api/realtime'
+import { isLive } from '../config'
 
 const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => getSession())
+  const [user, setUser] = useState(() => {
+    const session = getSession()
+    return isLive && !session?.token ? null : session
+  })
 
   const signIn = useCallback((session) => {
     saveSession(session)
