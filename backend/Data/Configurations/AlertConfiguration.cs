@@ -31,6 +31,7 @@ public sealed class AlertConfiguration : IEntityTypeConfiguration<Alert>
         // Max-lengtes zijn nodig: een kolom van type nvarchar(max) kan niet in een index
         builder.Property(a => a.Source).HasMaxLength(100);
         builder.Property(a => a.ExternalId).HasMaxLength(200);
+        builder.Property(a => a.ClassName).HasMaxLength(100);   // US-05: OCSF class_name
 
         // Dezelfde alert van dezelfde bron bij dezelfde klant mag maar één keer bestaan.
         // De database bewaakt dit, ook als twee requests tegelijk binnenkomen.
