@@ -112,6 +112,9 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("FirstResponseAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<int?>("HandoverItemId")
                         .HasColumnType("int");
 
@@ -260,10 +263,13 @@ namespace backend.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AlertId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Name")
+                    b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
@@ -274,7 +280,15 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("AlertId");
+
+                    b.HasIndex("TenantId", "AlertId");
 
                     b.ToTable("Observables");
                 });
@@ -453,6 +467,16 @@ namespace backend.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("backend.Models.Observable", b =>
+                {
+                    b.HasOne("backend.Models.Alert", "Alert")
+                        .WithMany("Observables")
+                        .HasForeignKey("AlertId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Alert");
+                });
+
             modelBuilder.Entity("backend.Models.TimelineEntry", b =>
                 {
                     b.HasOne("backend.Models.User", "AuthorUser")
@@ -469,6 +493,11 @@ namespace backend.Migrations
                     b.Navigation("AuthorUser");
 
                     b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("backend.Models.Alert", b =>
+                {
+                    b.Navigation("Observables");
                 });
 
             modelBuilder.Entity("backend.Models.Case", b =>

@@ -19,6 +19,7 @@ export const EVENTS = {
   MessageReceived: 'MessageReceived',
   HandoverUpdated: 'HandoverUpdated',
   UsersChanged: 'UsersChanged',
+  SlaStopped: 'SlaStopped', // US-14: eerste SOC-reactie stopt de SLA
   // Alleen frontend: na een herverbinding opnieuw laden (events tijdens de onderbreking zijn gemist)
   Reconnected: 'Reconnected',
 }

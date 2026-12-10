@@ -12,4 +12,5 @@ public static class SocHubEvents
     public const string AlertLinked   = "AlertLinked";    // US-09
     public const string CaseCreated   = "CaseCreated";    // US-08
     public const string CaseClosed    = "CaseClosed";     // US-09
+    public const string SlaStopped    = "SlaStopped";     // US-14
 }

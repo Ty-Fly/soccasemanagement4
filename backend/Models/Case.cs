@@ -23,6 +23,10 @@ public sealed class Case
     public DateTime CreatedAt { get; set; }
     public DateTime SlaStartAt { get; set; }
     public DateTime SlaDeadlineAt { get; set; }
+
+    // US-14: eerste openbare SOC-reactie aan de klant. Stopt de SLA.
+    // Alleen de backend vult dit in, de frontend kan het niet instellen.
+    public DateTime? FirstResponseAt { get; set; }
     public DateTime? ClosedAt { get; set; }
 
     // Behandelaar, null = onverdeeld. Gebruikt door US-04, US-11 en US-31.

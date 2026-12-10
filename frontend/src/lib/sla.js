@@ -1,6 +1,8 @@
 // SLA-regels uit US-14: groen > 30 min, oranje 30–10, rood < 10, daarna "Verlopen".
 // De timer rekent altijd vanaf slaDeadlineAt uit de backend, nooit vanaf de browserklok-start.
 export function slaState(caseItem, now = Date.now()) {
+  // Live-modus: corrigeer voor het verschil tussen browser- en serverklok (zie listCases)
+  const serverNow = now + (caseItem.serverTimeOffsetMs ?? 0)
   const deadline = new Date(caseItem.slaDeadlineAt).getTime()
 
   if (caseItem.firstResponseAt) {
@@ -17,7 +19,7 @@ export function slaState(caseItem, now = Date.now()) {
     }
   }
 
-  const remainingMs = deadline - now
+  const remainingMs = deadline - serverNow
   if (remainingMs <= 0) {
     const over = Math.floor(-remainingMs / 60_000)
     return { level: 'expired', label: 'Verlopen', clock: `+${formatClock(-remainingMs)}`, detail: `${over} min over de deadline`, remainingMs, stopped: false }

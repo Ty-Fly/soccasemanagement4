@@ -257,6 +257,9 @@ app.MapCreateHandoverItem();          // US-22
 app.MapGetActiveHandoverReport();     // US-22/23
 app.MapAssignCaseEndpoints();         // US-11
 app.MapCreateNationalIncidentEndpoint(); // US-10
+app.MapGetCasesEndpoint();             // US-12/14
+app.MapGetCaseObservablesEndpoint();   // US-12
+app.MapSendCaseMessageEndpoint();      // US-14/27
 app.MapRegisterUserEndpoint();        // US-02
 app.MapVerifyRegistrationEndpoint();  // US-02
 app.MapLoginUserEndpoint();           // US-02
