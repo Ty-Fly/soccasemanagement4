@@ -66,7 +66,7 @@ export default function CasesPage() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>SLA</th>
+                  <th>Resterende tijd</th>
                   <th>Case</th>
                   <th>Klant</th>
                   <th>Status</th>

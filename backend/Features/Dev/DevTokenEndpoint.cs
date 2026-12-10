@@ -21,7 +21,7 @@ public static class DevTokenEndpoint
     {
         app.MapPost("/api/dev/token", async (DevTokenRequest request, SocDbContext db, IConfiguration config) =>
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == request.Email && u.IsActive);
             if (user is null) return Results.NotFound();
 
             // Dezelfde claimnamen die CurrentTenant en de policies verwachten

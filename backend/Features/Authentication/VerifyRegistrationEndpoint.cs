@@ -31,6 +31,7 @@ public static class VerifyRegistrationEndpoint
 
             // if anything goes wrong, the user should not be able to log in, so we return "Unauthorized"
             if (user is null
+                || !user.IsActive
                 || user.TwoFactorEnabled
                 || user.TwoFactorSecretProtected is null
                 || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
@@ -49,12 +50,15 @@ public static class VerifyRegistrationEndpoint
             // Update the last used TOTP counter in the database, but only if it is greater than the previous one
             var updated = await db.Users
                 .Where(candidate => candidate.Id == user.Id
+                    && candidate.IsActive
                     && !candidate.TwoFactorEnabled
                     && candidate.LastTwoFactorCounter < counter.Value)
                 .ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(candidate => candidate.TwoFactorEnabled, true)
-                        .SetProperty(candidate => candidate.LastTwoFactorCounter, counter.Value),
+                        .SetProperty(candidate => candidate.LastTwoFactorCounter, counter.Value)
+                        .SetProperty(candidate => candidate.InvitationTokenHash, (string?)null)
+                        .SetProperty(candidate => candidate.InvitationExpiresAt, (DateTimeOffset?)null),
                     cancellationToken);
 
             return updated == 1

@@ -41,7 +41,7 @@ function NewAccountModal({ onClose, onCreated }) {
           </select>
         </div>
       )}
-      <p className="small muted">De nieuwe gebruiker krijgt een e-mail met instructies om een wachtwoord en tweestapsverificatie in te stellen.</p>
+      <p className="small muted">Na het aanmaken krijg je een setuplink om veilig met de medewerker te delen. Daarmee stelt die een wachtwoord en tweestapsverificatie in.</p>
       <ErrorBox error={action.error} />
     </Modal>
   )
@@ -50,10 +50,14 @@ function NewAccountModal({ onClose, onCreated }) {
 export default function AccountsPage() {
   const { user } = useAuth()
   const toast = useToast()
-  const { data, error } = useQuery(() => listUsers(), [])
+  const { data, error, reload } = useQuery(() => listUsers(), [])
   const [creating, setCreating] = useState(false)
+  const [createdAccount, setCreatedAccount] = useState(null)
   const action = useAction()
   const [showInactive, setShowInactive] = useState(false)
+  const setupLink = createdAccount
+    ? `${window.location.origin}/setup-2fa?invite=${encodeURIComponent(createdAccount.setupToken)}`
+    : ''
 
   const rows = (data || []).filter((u) => showInactive || u.active)
 
@@ -87,10 +91,16 @@ export default function AccountsPage() {
                         {u.active && u.id !== user.userId && (
                           <button className="btn sm danger" disabled={action.pending} onClick={async () => {
                             const n = await action.run(() => deactivateUser(u.id))
-                            if (n !== undefined) toast({ title: `${u.name} gedeactiveerd`, text: n ? `${n} case${n > 1 ? 's' : ''} terug naar onverdeeld.` : 'Er waren geen toegewezen cases.' })
+                            if (n !== undefined) {
+                              await reload()
+                              toast({ title: `${u.name} gedeactiveerd`, text: n ? `${n} case${n > 1 ? 's' : ''} terug naar onverdeeld.` : 'Er waren geen toegewezen cases.' })
+                            }
                           }}>Deactiveren</button>
                         )}
-                        {!u.active && <button className="btn sm" onClick={() => action.run(() => reactivateUser(u.id))}>Activeren</button>}
+                        {!u.active && <button className="btn sm" disabled={action.pending} onClick={async () => {
+                          const result = await action.run(() => reactivateUser(u.id))
+                          if (result !== undefined) await reload()
+                        }}>Activeren</button>}
                       </div>
                     </td>
                   </tr>
@@ -100,7 +110,30 @@ export default function AccountsPage() {
           </div>
         </section>
       )}
-      {creating && <NewAccountModal onClose={() => setCreating(false)} onCreated={(u) => { setCreating(false); toast({ title: `Account aangemaakt voor ${u.name}`, text: `Instructies verstuurd naar ${u.email}.` }) }} />}
+      {creating && <NewAccountModal onClose={() => setCreating(false)} onCreated={async (account) => {
+        setCreating(false)
+        await reload()
+        if (account.setupToken) {
+          setCreatedAccount(account)
+          toast({ title: `Account aangemaakt voor ${account.name}`, text: 'Deel de eenmalige setuplink veilig met de medewerker.' })
+        } else {
+          toast({ title: `Account aangemaakt voor ${account.name}`, text: `Instructies klaar voor ${account.email}.` })
+        }
+      }} />}
+      {createdAccount && (
+        <Modal
+          title="Account aangemaakt"
+          onClose={() => setCreatedAccount(null)}
+          footer={<button className="btn primary" onClick={() => setCreatedAccount(null)}>Gereed</button>}
+        >
+          <p>Deel deze eenmalige setuplink veilig met {createdAccount.name}. De medewerker kiest hiermee een wachtwoord en stelt daarna tweestapsverificatie in.</p>
+          <div className="field">
+            <label htmlFor="setup-link">Setuplink (verloopt na 7 dagen)</label>
+            <input id="setup-link" className="input" readOnly value={setupLink} onFocus={(event) => event.target.select()} />
+          </div>
+          <p className="small muted">De link wordt alleen nu getoond. Behandel deze als een wachtwoord.</p>
+        </Modal>
+      )}
     </div>
   )
 }

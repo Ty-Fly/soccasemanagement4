@@ -72,6 +72,7 @@ public static class AssignCaseEndpoint
 
             var newAssignee = await db.Users.FindAsync(req.UserId);
             if (newAssignee is null) return Results.NotFound("Collega niet gevonden.");
+            if (!newAssignee.IsActive) return Results.BadRequest("Een case kan niet aan een gedeactiveerde gebruiker worden toegewezen.");
             if (newAssignee.Role == User.UserRole.Client) return Results.BadRequest("Een case kan niet aan een klant worden toegewezen.");
 
             var currentUserId = GetUserId(user);

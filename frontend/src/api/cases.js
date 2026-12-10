@@ -104,9 +104,8 @@ export async function assignCase(id, userId) {
   emit(EVENTS.CaseAssigned, { caseId: id, assignedToUserId: userId })
 }
 
-// PATCH /api/cases/{id}/close-false-positive  (Filip, US-09 AC 3)
+// Cases are still read from the mock store, so close them in that store too.
 export async function closeCaseAsFalsePositive(id) {
-  if (isLive) return http(`/api/cases/${id}/close-false-positive`, { method: 'PATCH' })
   await delay()
   const user = assertEmployee()
   mutate((db) => {
