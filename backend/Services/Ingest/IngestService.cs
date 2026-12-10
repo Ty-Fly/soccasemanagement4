@@ -76,10 +76,16 @@ public sealed class IngestService(
         logger.LogInformation("Alert {AlertId} ontvangen van {Source} voor tenant {TenantId}",
             alert.Id, source, tenantId);
 
-        // 2. Pas NA het opslaan realtime melden (NFR-03), en alleen aan medewerkers
+        // 2. Pas NA het opslaan realtime melden (NFR-03), en alleen aan medewerkers.
+        //    US-06: zelfde vorm als GET /api/alerts, inclusief klantnaam.
+        var tenantName = await db.Tenants
+            .Where(t => t.Id == tenantId)
+            .Select(t => t.Name)
+            .FirstAsync(ct);
+
         await hub.Clients
             .Group(SocHub.EmployeesGroup)
-            .SendAsync(SocHubEvents.AlertReceived, AlertSummary.From(alert), ct);
+            .SendAsync(SocHubEvents.AlertReceived, AlertSummary.From(alert, tenantName), ct);
 
         return new IngestResult(alert, IsDuplicate: false);
     }

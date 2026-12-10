@@ -11,70 +11,121 @@ namespace backend.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql(@"
-IF EXISTS (
-    SELECT 1
-    FROM sys.columns
-    WHERE object_id = OBJECT_ID(N'[dbo].[Cases]')
-      AND name = N'Status'
-      AND (system_type_id <> 231 OR max_length <> 64))
-BEGIN
-    ALTER TABLE [dbo].[Cases] ALTER COLUMN [Status] nvarchar(32) NOT NULL;
-END;
+            migrationBuilder.AlterColumn<string>(
+                name: "Status",
+                table: "Cases",
+                type: "nvarchar(32)",
+                maxLength: 32,
+                nullable: false,
+                oldClrType: typeof(string),
+                oldType: "nvarchar(max)");
 
-IF COL_LENGTH(N'dbo.Cases', N'AssignedToUserId') IS NULL
-    ALTER TABLE [dbo].[Cases] ADD [AssignedToUserId] int NULL;
+            migrationBuilder.AddColumn<int>(
+                name: "AssignedToUserId",
+                table: "Cases",
+                type: "int",
+                nullable: true);
 
-IF OBJECT_ID(N'[dbo].[HandoverReports]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[HandoverReports] (
-        [Id] int NOT NULL IDENTITY,
-        [TenantId] int NOT NULL,
-        [Title] nvarchar(max) NOT NULL,
-        [Content] nvarchar(max) NOT NULL,
-        [CreatedAt] datetime2 NOT NULL,
-        CONSTRAINT [PK_HandoverReports] PRIMARY KEY ([Id])
-    );
-END;
+            migrationBuilder.CreateTable(
+                name: "HandoverReports",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    TenantId = table.Column<int>(type: "int", nullable: false),
+                    Title = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_HandoverReports", x => x.Id);
+                });
 
-IF OBJECT_ID(N'[dbo].[TimelineEntries]', N'U') IS NULL
-BEGIN
-    CREATE TABLE [dbo].[TimelineEntries] (
-        [Id] int NOT NULL IDENTITY,
-        [TenantId] int NOT NULL,
-        [CaseId] int NOT NULL,
-        [Type] nvarchar(32) NOT NULL,
-        [Content] nvarchar(max) NOT NULL,
-        [AuthorUserId] int NULL,
-        [IsInternal] bit NOT NULL,
-        [CreatedAt] datetime2 NOT NULL,
-        CONSTRAINT [PK_TimelineEntries] PRIMARY KEY ([Id]),
-        CONSTRAINT [FK_TimelineEntries_Cases_CaseId] FOREIGN KEY ([CaseId])
-            REFERENCES [dbo].[Cases] ([Id]),
-        CONSTRAINT [FK_TimelineEntries_Users_AuthorUserId] FOREIGN KEY ([AuthorUserId])
-            REFERENCES [dbo].[Users] ([Id])
-    );
-END;
+            migrationBuilder.CreateTable(
+                name: "TimelineEntries",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "int", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    TenantId = table.Column<int>(type: "int", nullable: false),
+                    CaseId = table.Column<int>(type: "int", nullable: false),
+                    Type = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
+                    Content = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                    AuthorUserId = table.Column<int>(type: "int", nullable: true),
+                    IsInternal = table.Column<bool>(type: "bit", nullable: false),
+                    CreatedAt = table.Column<DateTime>(type: "datetime2", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_TimelineEntries", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_TimelineEntries_Cases_CaseId",
+                        column: x => x.CaseId,
+                        principalTable: "Cases",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_TimelineEntries_Users_AuthorUserId",
+                        column: x => x.AuthorUserId,
+                        principalTable: "Users",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                });
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[Cases]') AND name = N'IX_Cases_AssignedToUserId')
-    CREATE INDEX [IX_Cases_AssignedToUserId] ON [dbo].[Cases] ([AssignedToUserId]);
+            migrationBuilder.CreateIndex(
+                name: "IX_Cases_AssignedToUserId",
+                table: "Cases",
+                column: "AssignedToUserId");
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TimelineEntries]') AND name = N'IX_TimelineEntries_AuthorUserId')
-    CREATE INDEX [IX_TimelineEntries_AuthorUserId] ON [dbo].[TimelineEntries] ([AuthorUserId]);
+            migrationBuilder.CreateIndex(
+                name: "IX_TimelineEntries_AuthorUserId",
+                table: "TimelineEntries",
+                column: "AuthorUserId");
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[dbo].[TimelineEntries]') AND name = N'IX_TimelineEntries_CaseId_CreatedAt')
-    CREATE INDEX [IX_TimelineEntries_CaseId_CreatedAt] ON [dbo].[TimelineEntries] ([CaseId], [CreatedAt]);
+            migrationBuilder.CreateIndex(
+                name: "IX_TimelineEntries_CaseId_CreatedAt",
+                table: "TimelineEntries",
+                columns: new[] { "CaseId", "CreatedAt" });
 
-IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(N'[dbo].[Cases]') AND name = N'FK_Cases_Users_AssignedToUserId')
-    ALTER TABLE [dbo].[Cases] ADD CONSTRAINT [FK_Cases_Users_AssignedToUserId]
-        FOREIGN KEY ([AssignedToUserId]) REFERENCES [dbo].[Users] ([Id]);
-");
+            migrationBuilder.AddForeignKey(
+                name: "FK_Cases_Users_AssignedToUserId",
+                table: "Cases",
+                column: "AssignedToUserId",
+                principalTable: "Users",
+                principalColumn: "Id",
+                onDelete: ReferentialAction.Restrict);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Existing databases may already contain data in tables adopted by this migration.
+            migrationBuilder.DropForeignKey(
+                name: "FK_Cases_Users_AssignedToUserId",
+                table: "Cases");
+
+            migrationBuilder.DropTable(
+                name: "HandoverReports");
+
+            migrationBuilder.DropTable(
+                name: "TimelineEntries");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Cases_AssignedToUserId",
+                table: "Cases");
+
+            migrationBuilder.DropColumn(
+                name: "AssignedToUserId",
+                table: "Cases");
+
+            migrationBuilder.AlterColumn<string>(
+                name: "Status",
+                table: "Cases",
+                type: "nvarchar(max)",
+                nullable: false,
+                oldClrType: typeof(string),
+                oldType: "nvarchar(32)",
+                oldMaxLength: 32);
         }
     }
 }

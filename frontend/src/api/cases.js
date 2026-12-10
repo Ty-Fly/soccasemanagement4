@@ -124,8 +124,20 @@ export async function closeCaseAsFalsePositive(id) {
   emit(EVENTS.CaseClosed, { caseId: id, isFalsePositive: true })
 }
 
-// US-17: triage, classificatie en impact
+// US-22 / US-17: triage, classificatie en impact
 export async function updateCaseDetails(id, { triage, classification, impact }) {
+  // Live-modus: stuurt de aangepaste details door naar het .NET-endpoint
+  if (isLive) {
+    const updated = await http(`/api/cases/${id}/details`, {
+      method: 'PATCH',
+      body: { triage, classification, impact },
+    })
+    // Laat de UI weten dat de case is bijgewerkt
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return updated
+  }
+
+  // Mock-modus: werkt de lokale mock-database en tijdlijn bij
   await delay()
   const user = assertEmployee()
   mutate((db) => {

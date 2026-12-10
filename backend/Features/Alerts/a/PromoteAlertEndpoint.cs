@@ -97,11 +97,11 @@ public static class PromoteAlertEndpoint
         // US-08 AC 3 & NFR-03: realtime (< 5 sec) verwijderen uit open alerts en tonen in case-overzicht
         await hubContext.Clients
             .Group(SocHub.EmployeesGroup)
-            .SendAsync("AlertPromoted", new { alertId = alert.Id, caseId = newCase.Id }, cancellationToken);
+            .SendAsync(SocHubEvents.AlertPromoted, new { alertId = alert.Id, caseId = newCase.Id }, cancellationToken);
 
         await hubContext.Clients
             .Group(SocHub.EmployeesGroup)
-            .SendAsync("CaseCreated", response, cancellationToken);
+            .SendAsync(SocHubEvents.CaseCreated, response, cancellationToken);
 
         return TypedResults.Created($"/api/cases/{newCase.Id}", response);
     }

@@ -70,6 +70,7 @@ public static class LoginUserEndpoint
         .WithDescription("Issues an access token only after both the password and a fresh TOTP code are verified.")
         .Produces<LoginResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .RequireRateLimiting("authentication");
+        .RequireRateLimiting("authentication")
+        .AllowAnonymous();
     }
 }

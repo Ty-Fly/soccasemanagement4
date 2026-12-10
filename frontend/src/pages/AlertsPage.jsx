@@ -6,12 +6,13 @@ import { engineerStats } from '../api/stats'
 import { getShiftOverview } from '../api/handover'
 import { EVENTS } from '../api/realtime'
 import { getDb } from '../api/mock/db'
+import { isLive } from '../config'
 import { useQuery, useAction, useNow } from '../lib/hooks'
-import { timeAgo, formatTime, SEVERITIES, SEVERITY_LABELS, HANDOVER_CATEGORIES, nistLabel } from '../lib/format'
+import { timeAgo, formatTime, SEVERITIES, SEVERITY_LABELS, ALERT_STATUS_LABELS, HANDOVER_CATEGORIES, nistLabel } from '../lib/format'
 import { SeverityBadge, TenantLogo, Empty, ErrorBox, Loading, Modal, Donut } from '../components/ui'
 import { useToast } from '../components/Toasts'
 
-const ALERT_EVENTS = [EVENTS.AlertReceived, EVENTS.AlertClosed, EVENTS.AlertPromoted, EVENTS.AlertLinked, EVENTS.CaseCreated]
+const ALERT_EVENTS = [EVENTS.AlertReceived, EVENTS.AlertClosed, EVENTS.AlertPromoted, EVENTS.AlertLinked, EVENTS.CaseCreated, EVENTS.Reconnected]
 
 function HandoverBanner() {
   const { data } = useQuery(() => getShiftOverview(), [], { events: [EVENTS.HandoverUpdated] })
@@ -130,7 +131,17 @@ export default function AlertsPage() {
   const [national, setNational] = useState(false)
   const action = useAction()
 
-  const tenants = getDb().tenants
+  // US-06 AC3: in live-modus de klanten uit de backend-data halen (namen en ID's uit de database)
+  const tenants = useMemo(() => {
+    if (!isLive) return getDb().tenants
+    const mock = getDb().tenants // alleen voor logo-kleur en initialen
+    const byId = new Map()
+    for (const a of data || []) {
+      const m = mock.find((t) => t.id === a.tenantId)
+      byId.set(a.tenantId, { ...m, id: a.tenantId, name: a.tenantName, initials: m?.initials ?? a.tenantName.slice(0, 2).toUpperCase() })
+    }
+    return [...byId.values()].sort((x, y) => x.name.localeCompare(y.name))
+  }, [data])
   const rows = useMemo(
     () => (data || []).filter((a) => (!tenant || a.tenantId === Number(tenant)) && (!severity || a.severity === severity)),
     [data, tenant, severity],
@@ -201,6 +212,7 @@ export default function AlertsPage() {
                   <th>Melding</th>
                   <th>Bron</th>
                   <th>Ontvangen</th>
+                  <th>Status</th>
                   <th><span className="sr-only">Acties</span></th>
                 </tr>
               </thead>
@@ -214,10 +226,11 @@ export default function AlertsPage() {
                       <td><span className="tenant-cell"><TenantLogo tenant={t} size="sm" />{a.tenantName}</span></td>
                       <td>
                         <div className="title-cell">{a.alertType}</div>
-                        <div className="small muted">#{a.id} {a.className}, {a.observables?.slice(0, 2).map((o) => o.value).join(', ')}</div>
+                        <div className="small muted">#{a.id}{a.className ? ` ${a.className}` : ''}{a.observables?.length ? `, ${a.observables.slice(0, 2).map((o) => o.value).join(', ')}` : ''}</div>
                       </td>
                       <td>{a.source}</td>
                       <td className="num" title={new Date(a.createdAt).toLocaleString('nl-NL')}>{timeAgo(a.createdAt)}</td>
+                      <td>{ALERT_STATUS_LABELS[a.status] ?? a.status}</td>
                       <td>
                         <div className="actions">
                           <button className="btn sm" disabled={action.pending} onClick={() => onClose(a)}>False positive</button>

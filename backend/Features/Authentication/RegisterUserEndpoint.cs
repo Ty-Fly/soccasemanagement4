@@ -101,7 +101,8 @@ public static class RegisterUserEndpoint
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .RequireRateLimiting("authentication");
+        .RequireRateLimiting("authentication")
+        .AllowAnonymous();
     }
 
     private static RegistrationSetupResponse CreateSetupResponse(string email, string secret)

@@ -12,8 +12,8 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(SocDbContext))]
-    [Migration("20261203095443_AddAccountManagement")]
-    partial class AddAccountManagement
+    [Migration("20261203102000_CaseTriageVelden")]
+    partial class CaseTriageVelden
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -101,6 +101,10 @@ namespace backend.Migrations
                     b.Property<int?>("AssignedToUserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("ClosedAt")
                         .HasColumnType("datetime2");
 
@@ -113,6 +117,10 @@ namespace backend.Migrations
 
                     b.Property<int?>("HandoverItemId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Impact")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<bool>("IsFalsePositive")
                         .HasColumnType("bit");
@@ -132,6 +140,10 @@ namespace backend.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Triage")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
@@ -340,15 +352,6 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
-
-                    b.Property<DateTimeOffset?>("InvitationExpiresAt")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("InvitationTokenHash")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
 
                     b.Property<long>("LastTwoFactorCounter")
                         .ValueGeneratedOnAdd()

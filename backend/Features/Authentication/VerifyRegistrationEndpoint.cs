@@ -70,6 +70,7 @@ public static class VerifyRegistrationEndpoint
         .WithDescription("Enables two-factor authentication after verifying the password and authenticator code.")
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .RequireRateLimiting("authentication");
+        .RequireRateLimiting("authentication")
+        .AllowAnonymous();
     }
 }
