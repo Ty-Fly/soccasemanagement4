@@ -34,4 +34,9 @@ public sealed class Case
 
     // Gedeelde tijdlijn (US-11, 17, 18, 19, 20, 27). Toevoegen via ITimelineService.
     public ICollection<TimelineEntry> TimelineEntries { get; set; } = new List<TimelineEntry>();
+
+    // US-22: classificatie, businessimpact en uitgevoerde triage
+    public string Classification { get; set; } = string.Empty;
+    public string Impact { get; set; } = string.Empty;
+    public string Triage { get; set; } = string.Empty;
 }

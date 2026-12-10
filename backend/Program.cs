@@ -243,5 +243,7 @@ app.MapVerifyRegistrationEndpoint();  // US-02
 app.MapLoginUserEndpoint();           // US-02
 app.MapIngestAlertEndpoint();         // US-05
 app.MapGetAlertsEndpoint();           // US-06
+app.MapUpdateCaseStatusEndpoint();    // US-17
+app.MapUpdateCaseDetailsEndpoint();   // US-17
 
 app.Run();

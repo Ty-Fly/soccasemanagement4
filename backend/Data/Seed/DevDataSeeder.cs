@@ -24,7 +24,10 @@ public static class DevDataSeeder
         {
             klantA = new Tenant
             {
-                Name = "Klant A - Gemeente Voorbeeldstad"
+                Name = "Klant A - Gemeente Voorbeeldstad",
+                LogoUrl = "/logos/klant-a.svg",
+                EnvironmentUrls = ["https://portaal.voorbeeldstad.nl"],
+                KeystoreReference = "kv-soc/klant-a-ref"
             };
 
             db.Tenants.Add(klantA);
@@ -38,7 +41,10 @@ public static class DevDataSeeder
         {
             klantB = new Tenant
             {
-                Name = "Klant B - Zorggroep Demo"
+                Name = "Klant B - Zorggroep Demo",
+                LogoUrl = "/logos/klant-b.svg",
+                EnvironmentUrls = ["https://portaal.zorggroepdemo.nl"],
+                KeystoreReference = "kv-soc/klant-b-ref"
             };
 
             db.Tenants.Add(klantB);
@@ -52,13 +58,15 @@ public static class DevDataSeeder
         {
             klantC = new Tenant
             {
-                Name = "Klant C - Testorganisatie"
+                Name = "Klant C - Testorganisatie",
+                LogoUrl = "/logos/klant-c.svg",
+                EnvironmentUrls = ["https://portaal.testorganisatie.nl"],
+                KeystoreReference = "kv-soc/klant-c-ref"
             };
 
             db.Tenants.Add(klantC);
             await db.SaveChangesAsync(ct);
         }
-
         // Testgebruikers aanmaken als ze nog niet bestaan
         await AddUserIfMissing(
             db, "Anna Analist", "analist@soc.local",
