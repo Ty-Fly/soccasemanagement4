@@ -160,7 +160,7 @@ function Playbook({ caseItem, readOnly, onRefresh }) {
                     }}
                   >
                     <label htmlFor={`r-${d.id}`} className="small"><b>Waarom sla je deze stap over?</b> Minimaal 10 tekens; de reden komt in de tijdlijn.</label>
-                    <textarea id={`r-${d.id}`} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <textarea id={`r-${d.id}`} className="textarea" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
                     <div className="row">
                       <button className="btn sm primary" disabled={action.pending}>Stap overslaan</button>
                       <button type="button" className="btn sm" onClick={() => { setSkipping(null); action.setError(null) }}>Annuleren</button>
@@ -487,7 +487,7 @@ export default function CaseDetailPage() {
     { key: 'chat', label: 'Klantcontact', count: messages },
     ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
     { key: 'observables', label: 'Observables', count: c.observables.length },
-    { key: 'files', label: 'Bestanden', count: c.files.length },
+    ...(c.files ? [{ key: 'files', label: 'Bestanden', count: c.files.length }] : []),
     { key: 'alerts', label: 'Alerts', count: c.alerts.length },
   ]
 
@@ -581,7 +581,7 @@ export default function CaseDetailPage() {
               {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'playbook' && c.playbook && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
-              {tab === 'files' && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'files' && c.files && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'alerts' && <Linked alerts={c.alerts} />}
             </div>
           </section>

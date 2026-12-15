@@ -55,12 +55,13 @@ export async function listCases({ includeClosed = false } = {}) {
 
 export async function getCase(id) {
   if (isLive) {
-    const [detail, observables] = await Promise.all([
+    const [detail, observables, playbook] = await Promise.all([
       http(`/api/cases/${id}`),
       http(`/api/cases/${id}/observables`),
+      http(`/api/cases/${id}/playbook`),
     ])
     return {
-      ...detail, observables, files: [],
+      ...detail, ...playbook, observables,
       tenant: detail.tenant ?? { id: detail.tenantId, name: 'Onbekende klant' },
     }
   }
@@ -239,11 +240,20 @@ export async function sendMessage(id, text) {
 
 // US-19: stap afvinken
 export async function completeStep(id, stepId) {
+  if (isLive) {
+    await http(`/api/cases/${id}/playbook/${stepId}`, { method: 'POST', body: { skip: false } })
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return
+  }
   await delay()
   const user = assertEmployee()
   mutate((db) => {
     const c = db.cases.find((x) => x.id === id)
+    if (!c) throw new NotFoundError()
+    if (c.status === 'Gesloten') throw new ConflictError('Deze case is gesloten.')
     const step = c.playbook.steps.find((s) => s.id === stepId)
+    if (!step) throw new NotFoundError()
+    if (step.status !== 'open') throw new ConflictError('Deze stap is al verwerkt.')
     const def = (PLAYBOOKS[c.playbook.key] ?? PLAYBOOKS.overig).steps.find((s) => s.id === stepId)
     Object.assign(step, { status: 'done', by: user.name, at: new Date().toISOString() })
     addEntry(db, c, 'PlaybookStep', `Playbookstap afgerond: ${def.title}.`, user)
@@ -253,12 +263,21 @@ export async function completeStep(id, stepId) {
 
 // US-20: stap overslaan alleen met reden van minimaal 10 tekens
 export async function skipStep(id, stepId, reason) {
+  if (isLive) {
+    await http(`/api/cases/${id}/playbook/${stepId}`, { method: 'POST', body: { skip: true, reason } })
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return
+  }
   await delay()
   const user = assertEmployee()
   if (!reason || reason.trim().length < 10) throw new ValidationError('Geef een reden van minimaal 10 tekens om deze stap over te slaan.')
   mutate((db) => {
     const c = db.cases.find((x) => x.id === id)
+    if (!c) throw new NotFoundError()
+    if (c.status === 'Gesloten') throw new ConflictError('Deze case is gesloten.')
     const step = c.playbook.steps.find((s) => s.id === stepId)
+    if (!step) throw new NotFoundError()
+    if (step.status !== 'open') throw new ConflictError('Deze stap is al verwerkt.')
     const def = (PLAYBOOKS[c.playbook.key] ?? PLAYBOOKS.overig).steps.find((s) => s.id === stepId)
     Object.assign(step, { status: 'skipped', by: user.name, at: new Date().toISOString(), reason: reason.trim() })
     addEntry(db, c, 'PlaybookStep', `Playbookstap overgeslagen: ${def.title}. Reden: ${reason.trim()}`, user)

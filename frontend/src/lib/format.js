@@ -44,5 +44,5 @@ export const HANDOVER_CATEGORIES = {
   Other: 'Overig',
 }
 
-export const CLASSIFICATIONS = ['Phishing', 'Malware', 'Ransomware', 'Ongeautoriseerde toegang', 'Datalek', 'DDoS', 'Insider', 'Overig']
+export const CLASSIFICATIONS = ['Phishing', 'Brute-force', 'Malware', 'Ransomware', 'Ongeautoriseerde toegang', 'Datalek', 'DDoS', 'Insider', 'Overig']
 export const IMPACTS = ['Laag', 'Middel', 'Hoog', 'Kritiek']

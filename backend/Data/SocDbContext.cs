@@ -10,6 +10,7 @@ public sealed class SocDbContext : DbContext
     }
 
     // Setting up DB Tables
+    public DbSet<CasePlaybookStep> CasePlaybookSteps => Set<CasePlaybookStep>();
     public DbSet<Case> Cases => Set<Case>();
     public DbSet<Observable> Observables => Set<Observable>();
     public DbSet<Alert> Alerts => Set<Alert>();
@@ -26,6 +27,11 @@ public sealed class SocDbContext : DbContext
     {
         // Applies all configurations from the files in "Configurations" folder
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SocDbContext).Assembly);
+
+        modelBuilder.Entity<CasePlaybookStep>().Property(step => step.StepId).HasMaxLength(32);
+        modelBuilder.Entity<CasePlaybookStep>().Property(step => step.SkipReason).HasMaxLength(2000);
+        modelBuilder.Entity<CasePlaybookStep>().HasOne(step => step.TimelineEntry)
+            .WithMany().HasForeignKey(step => step.TimelineEntryId).OnDelete(DeleteBehavior.NoAction);
 
         // US-02 (Kuray): e-mail is uniek. Max. 254 tekens, want SQL Server kan geen index op nvarchar(max) maken.
         modelBuilder.Entity<User>()
