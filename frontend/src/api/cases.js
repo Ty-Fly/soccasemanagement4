@@ -5,10 +5,10 @@ import { emit, EVENTS } from './realtime'
 import { getDb, mutate, nextId, delay, clone, ConflictError, ValidationError, NotFoundError } from './mock/db'
 import { assertEmployee, assertVisible, currentUser, scoped } from './mock/scope'
 import { PLAYBOOKS } from './mock/playbooks'
+import { accessCaseFile } from './mock/caseFileStore'
 import { NIST_STATUSES, nistLabel } from '../lib/format'
 
 const MAX_FILE = 25 * 1024 * 1024
-const fileBlobs = new Map() // geüploade bestanden in deze tab
 
 function enrich(db, c) {
   const tenant = db.tenants.find((t) => t.id === c.tenantId)
@@ -55,12 +55,13 @@ export async function listCases({ includeClosed = false } = {}) {
 
 export async function getCase(id) {
   if (isLive) {
-    const [detail, observables] = await Promise.all([
+    const [detail, observables, files] = await Promise.all([
       http(`/api/cases/${id}`),
       http(`/api/cases/${id}/observables`),
+      http(`/api/cases/${id}/files`),
     ])
     return {
-      ...detail, observables, files: [],
+      ...detail, observables, files,
       tenant: detail.tenant ?? { id: detail.tenantId, name: 'Onbekende klant' },
     }
   }
@@ -81,7 +82,10 @@ export async function getCase(id) {
 }
 
 export async function getTimeline(caseId) {
-  if (isLive) return http(`/api/cases/${caseId}/timeline`)
+  if (isLive) {
+    const prefix = currentUser()?.role === 'Client' ? '/api/portal/cases' : '/api/cases'
+    return http(`${prefix}/${caseId}/timeline`)
+  }
   await delay(60)
   const db = getDb()
   assertVisible(db.cases.find((x) => x.id === caseId))
@@ -268,30 +272,53 @@ export async function skipStep(id, stepId, reason) {
 
 // US-21: alleen PDF tot 25 MB
 export async function uploadFile(id, file) {
-  await delay(200)
   const user = assertEmployee()
-  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  if (!isPdf) throw new ValidationError(`"${file.name}" is geen PDF. Alleen PDF-bestanden worden geaccepteerd.`)
   if (file.size > MAX_FILE) throw new ValidationError(`"${file.name}" is groter dan 25 MB.`)
-  const fileId = mutate((db) => {
-    const c = db.cases.find((x) => x.id === id)
-    const f = { id: nextId('file'), name: file.name, size: file.size, isFinalReport: false, uploadedAt: new Date().toISOString(), uploadedBy: user.name }
-    c.files.push(f) // krijgt automatisch de tenantId van de case (US-21 AC 3)
-    addEntry(db, c, 'Other', `Bestand toegevoegd: ${file.name}.`, user)
-    return f.id
-  })
-  fileBlobs.set(fileId, file)
+  if (!file.name.toLowerCase().endsWith('.pdf') || await file.slice(0, 5).text() !== '%PDF-') {
+    throw new ValidationError(`"${file.name}" is geen PDF. Alleen PDF-bestanden worden geaccepteerd.`)
+  }
+  if (isLive) {
+    const body = new FormData()
+    body.append('file', file)
+    await http(`/api/cases/${id}/files`, { method: 'POST', body })
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return
+  }
+  await delay(200)
+  if (!getDb().cases.some((c) => c.id === id)) throw new NotFoundError()
+  const blobKey = crypto.randomUUID()
+  await accessCaseFile('readwrite', (store) => store.add(file, blobKey))
+  try {
+    mutate((db) => {
+      const c = db.cases.find((x) => x.id === id)
+      if (!c) throw new NotFoundError()
+      c.files.push({
+        id: nextId('file'), tenantId: c.tenantId, blobKey, name: file.name,
+        size: file.size, isFinalReport: false, uploadedAt: new Date().toISOString(), uploadedBy: user.name,
+      })
+      addEntry(db, c, 'Other', `Bestand toegevoegd: ${file.name}.`, user)
+    })
+  } catch (error) {
+    await accessCaseFile('readwrite', (store) => store.delete(blobKey))
+    throw error
+  }
   emit(EVENTS.CaseUpdated, { caseId: id })
 }
 
 export async function setFinalReport(id, fileId) {
+  if (isLive) {
+    await http(`/api/cases/${id}/files/${fileId}/final-report`, { method: 'PUT' })
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return
+  }
   await delay()
   const user = assertEmployee()
   mutate((db) => {
     const c = db.cases.find((x) => x.id === id)
+    const file = c?.files.find((f) => f.id === fileId)
+    if (!file) throw new NotFoundError()
     for (const f of c.files) f.isFinalReport = f.id === fileId
-    const f = c.files.find((x) => x.id === fileId)
-    addEntry(db, c, 'Other', `Eindrapport gedeeld met de klant: ${f.name}.`, user, { isInternal: false })
+    addEntry(db, c, 'Other', `Eindrapport gedeeld met de klant: ${file.name}.`, user)
   })
   emit(EVENTS.CaseUpdated, { caseId: id })
 }
@@ -304,23 +331,33 @@ export async function addDemoFinalReport(id) {
     const c = db.cases.find((x) => x.id === id)
     for (const f of c.files) f.isFinalReport = false
     const name = `Eindrapport-case-${c.id}.pdf`
-    c.files.push({ id: nextId('file'), name, size: 186_000, isFinalReport: true, uploadedAt: new Date().toISOString(), uploadedBy: user.name })
+    c.files.push({ id: nextId('file'), tenantId: c.tenantId, name, size: 186_000, isFinalReport: true, uploadedAt: new Date().toISOString(), uploadedBy: user.name })
     addEntry(db, c, 'Other', `Eindrapport gedeeld met de klant: ${name}.`, user, { isInternal: false })
   })
   emit(EVENTS.CaseUpdated, { caseId: id })
 }
 
 // Download: klant krijgt alleen het eindrapport van de eigen case (US-29), anders 404
-export async function downloadFile(caseId, fileId) {
+export async function downloadFile(caseId, fileId, name) {
+  if (isLive) {
+    const blob = await http(`/api/cases/${caseId}/files/${fileId}`, { asBlob: true })
+    savePdf(blob, name)
+    return
+  }
   const db = getDb()
   const c = assertVisible(db.cases.find((x) => x.id === caseId))
   const f = c.files.find((x) => x.id === fileId)
   if (!f || (currentUser().role === 'Client' && !f.isFinalReport)) throw new NotFoundError()
-  const blob = fileBlobs.get(fileId) ?? demoPdf(c, f)
+  const blob = f.blobKey ? await accessCaseFile('readonly', (store) => store.get(f.blobKey)) : demoPdf(c, f)
+  if (!blob) throw new NotFoundError()
+  savePdf(blob, f.name)
+}
+
+function savePdf(blob, name) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = f.name
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
@@ -351,6 +388,7 @@ function demoPdf(c, f) {
 
 // US-24: cases van de eigen klant (klantportaal)
 export async function listMyCases() {
+  if (isLive) return http('/api/portal/cases')
   await delay()
   const db = getDb()
   return clone(
@@ -363,6 +401,7 @@ export async function listMyCases() {
 
 // US-25: wat de klant van een case mag zien (geen observables, notities, keystore)
 export async function getMyCase(id) {
+  if (isLive) return http(`/api/portal/cases/${id}`)
   await delay(80)
   const db = getDb()
   const c = assertVisible(db.cases.find((x) => x.id === id))

@@ -15,8 +15,9 @@ import { useToast } from '../components/Toasts'
 const ALERT_EVENTS = [EVENTS.AlertReceived, EVENTS.AlertClosed, EVENTS.AlertPromoted, EVENTS.AlertLinked, EVENTS.CaseCreated, EVENTS.Reconnected]
 
 function HandoverBanner() {
-  const { data } = useQuery(() => getShiftOverview(), [], { events: [EVENTS.HandoverUpdated] })
+  const { data, error } = useQuery(() => getShiftOverview(), [], { events: [EVENTS.HandoverUpdated] })
   const prev = data?.previous
+  if (error) return <ErrorBox error={error} />
   if (!prev) return null
   return (
     <section className="panel">
@@ -28,14 +29,26 @@ function HandoverBanner() {
         <Link className="btn sm" to="/overdracht">Volledig rapport</Link>
       </div>
       <div className="panel-body">
-        {prev.items.length === 0 ? (
+        {prev.items.length === 0 && !prev.content ? (
           <p className="muted">De vorige ploeg heeft geen bijzonderheden doorgegeven.</p>
         ) : (
-          <ul className="stack" style={{ margin: 0, paddingLeft: 18, gap: 6 }}>
-            {prev.items.slice(0, 3).map((i) => (
-              <li key={i.id}><b>{HANDOVER_CATEGORIES[i.category]}:</b> {i.text}</li>
-            ))}
-          </ul>
+          <>
+            {prev.content && <p>{prev.content}</p>}
+            {prev.items.length > 0 && (
+              <ul className="stack" style={{ margin: 0, paddingLeft: 18, gap: 6 }}>
+                {prev.items.map((item) => (
+                  <li key={item.id}>
+                    <b>{HANDOVER_CATEGORIES[item.category] ?? 'Overig'}:</b> {item.text}
+                    {!!item.linkedCaseIds?.length && (
+                      <div className="row small">
+                        Cases: {item.linkedCaseIds.map((id) => <Link key={id} to={`/cases/${id}`}>#{id}</Link>)}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </section>
@@ -171,10 +184,8 @@ export default function AlertsPage() {
         </div>
       </div>
 
-      <div className="grid-2">
-        <HandoverBanner />
-        <RatioPanel />
-      </div>
+      <HandoverBanner />
+      <RatioPanel />
 
       <section className="panel">
         <div className="panel-head">

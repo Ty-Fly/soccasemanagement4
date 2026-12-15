@@ -227,8 +227,21 @@ function Files({ caseItem, readOnly, onRefresh }) {
   const action = useAction()
   const [over, setOver] = useState(false)
   const input = useRef(null)
-  const upload = (files) =>
-    Promise.all([...files].map((f) => action.run(() => api.uploadFile(caseItem.id, f)))).then(() => onRefresh?.())
+  const upload = async (files) => {
+    const selected = [...files]
+    await action.run(async () => {
+      const errors = []
+      for (const file of selected) {
+        try {
+          await api.uploadFile(caseItem.id, file)
+        } catch (error) {
+          errors.push(error.message)
+        }
+      }
+      if (errors.length) throw new Error(errors.join(' '))
+    })
+    await onRefresh?.()
+  }
   return (
     <div className="stack">
       {!readOnly && (
@@ -236,10 +249,10 @@ function Files({ caseItem, readOnly, onRefresh }) {
           className={`dropzone ${over ? 'over' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }}
           onDragLeave={() => setOver(false)}
-          onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setOver(false); if (!action.pending) upload(e.dataTransfer.files) }}
         >
           <p>Sleep PDF-bestanden hierheen of</p>
-          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => input.current.click()}>Bestand kiezen</button>
+          <button className="btn sm" disabled={action.pending} style={{ marginTop: 8 }} onClick={() => input.current.click()}>Bestand kiezen</button>
           <input ref={input} type="file" accept="application/pdf,.pdf" hidden multiple onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
           <p className="small" style={{ marginTop: 8 }}>Alleen PDF, maximaal 25 MB.</p>
         </div>
@@ -276,10 +289,11 @@ function Files({ caseItem, readOnly, onRefresh }) {
                 <td>{f.isFinalReport ? <span className="badge st-ok">Eindrapport</span> : <span className="muted">Nee</span>}</td>
                 <td>
                   <div className="actions">
-                    <button className="btn sm" onClick={() => api.downloadFile(caseItem.id, f.id)}>Downloaden</button>
+                    <button className="btn sm" disabled={action.pending} onClick={() => action.run(() => api.downloadFile(caseItem.id, f.id, f.name))}>Downloaden</button>
                     {!f.isFinalReport && !readOnly && (
                       <button
                         className="btn sm"
+                        disabled={action.pending}
                         onClick={async () => {
                           const ok = await action.run(async () => {
                             await api.setFinalReport(caseItem.id, f.id)

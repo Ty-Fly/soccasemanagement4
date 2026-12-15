@@ -23,6 +23,7 @@ export default function PortalCaseDetail() {
 
   // US-01 AC 1: case van een andere klant geeft 404, zonder te bevestigen dat die bestaat
   if (c.error?.status === 404) return <Empty title="Incident niet gevonden">Controleer de link, of ga terug naar <Link to="/portal">uw incidenten</Link>.</Empty>
+  if (c.error) return <ErrorBox error={c.error} />
   if (!c.data) return <Loading />
   const caseItem = c.data
   const idx = NIST_STATUSES.findIndex((s) => s.key === caseItem.status)
@@ -36,11 +37,13 @@ export default function PortalCaseDetail() {
           <p>Gemeld op {formatDateTime(caseItem.createdAt)}{caseItem.closedAt ? `, afgerond op ${formatDateTime(caseItem.closedAt)}` : ''}</p>
         </div>
         {caseItem.finalReport && (
-          <button className="btn primary" onClick={() => downloadFile(caseItem.id, caseItem.finalReport.id)}>
+          <button className="btn primary" disabled={action.pending} onClick={() => action.run(() => downloadFile(caseItem.id, caseItem.finalReport.id, caseItem.finalReport.name))}>
             Eindrapport downloaden (PDF, {formatBytes(caseItem.finalReport.size)})
           </button>
         )}
       </div>
+
+      <ErrorBox error={action.error} />
 
       <section className="panel">
         <div className="panel-head"><h2>Voortgang</h2></div>
@@ -104,7 +107,6 @@ export default function PortalCaseDetail() {
           >
             <label htmlFor="m" className="sr-only">Bericht aan het SOC</label>
             <textarea id="m" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder="Uw vraag of bericht over dit incident" />
-            <ErrorBox error={action.error} />
             <div><button className="btn primary" disabled={action.pending || !text.trim() || !user}>Versturen</button></div>
           </form>
         </div>

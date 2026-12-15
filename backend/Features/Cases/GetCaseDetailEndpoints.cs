@@ -6,6 +6,11 @@ namespace backend.Features.Cases;
 
 public static class GetCaseDetailEndpoints
 {
+    internal static IQueryable<TimelineEntry> Timeline(SocDbContext db, int id) =>
+        db.TimelineEntries.AsNoTracking()
+            .Where(e => e.CaseId == id && e.Case != null && e.TenantId == e.Case.TenantId)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id);
+
     public static void MapGetCaseDetailEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/cases/{id:int}").RequireAuthorization("EmployeeOnly").WithTags("Cases");
@@ -21,7 +26,8 @@ public static class GetCaseDetailEndpoints
                     AssignedToName = c.AssignedToUser == null ? null : c.AssignedToUser.Name,
                     Tenant = db.Tenants.Where(t => t.Id == c.TenantId).Select(t => new { t.Id, t.Name }).FirstOrDefault(),
                     Alerts = c.Alerts.Where(a => a.TenantId == c.TenantId)
-                        .Select(a => new { a.Id, Title = a.Message, a.CreatedAt, Severity = a.Severity.ToString() })
+                        .Select(a => new { a.Id, AlertType = a.Message, a.ClassName, a.Source, a.CreatedAt,
+                            Severity = a.Severity.ToString(), Status = a.Status.ToString() })
                         .ToList()
                 }).SingleOrDefaultAsync(ct);
 
@@ -30,12 +36,11 @@ public static class GetCaseDetailEndpoints
 
         group.MapGet("/timeline", async (int id, SocDbContext db, CancellationToken ct) =>
         {
-            var entries = await db.TimelineEntries.AsNoTracking()
-                .Where(e => e.CaseId == id && e.Case != null && e.TenantId == e.Case.TenantId)
-                .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)
+            var entries = await Timeline(db, id)
                 .Select(e => new
                 {
-                    e.Id, Type = e.Type.ToString(), e.Content, e.CreatedAt, e.IsInternal, e.AuthorUserId,
+                    e.Id, Type = e.Type.ToString(), e.Content, e.IsInternal, e.AuthorUserId,
+                    CreatedAt = DateTime.SpecifyKind(e.CreatedAt, DateTimeKind.Utc),
                     AuthorName = e.AuthorUser == null ? "Systeem" : e.AuthorUser.Name,
                     Direction = e.Type == TimelineEntry.EntryType.Message
                         ? (e.AuthorUser != null && e.AuthorUser.Role == User.UserRole.Client ? "fromClient" : "toClient")
