@@ -474,6 +474,7 @@ export default function CaseDetailPage() {
   }, [c])
 
   if (caseQ.error?.status === 404) return <Empty title="Case niet gevonden">Deze case bestaat niet of je hebt er geen toegang toe. <Link to="/cases">Terug naar cases</Link></Empty>
+  if (caseQ.error) return <ErrorBox error={caseQ.error} />
   if (!c) return <Loading />
 
   const closed = c.status === 'Gesloten'
@@ -484,7 +485,7 @@ export default function CaseDetailPage() {
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
     { key: 'chat', label: 'Klantcontact', count: messages },
-    { key: 'playbook', label: 'Playbook' },
+    ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
     { key: 'observables', label: 'Observables', count: c.observables.length },
     { key: 'files', label: 'Bestanden', count: c.files.length },
     { key: 'alerts', label: 'Alerts', count: c.alerts.length },
@@ -578,7 +579,7 @@ export default function CaseDetailPage() {
             <div className="panel-body" role="tabpanel">
               {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
-              {tab === 'playbook' && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'playbook' && c.playbook && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
               {tab === 'files' && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'alerts' && <Linked alerts={c.alerts} />}

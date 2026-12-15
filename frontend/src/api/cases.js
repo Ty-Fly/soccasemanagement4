@@ -1,5 +1,4 @@
 // Cases: US-11 t/m US-21 en US-27.
-// Nog geen GET-endpoints voor cases in de backend: lijst en detail komen uit de mock.
 import { isLive } from '../config'
 import { http } from './http'
 import { emit, EVENTS } from './realtime'
@@ -55,6 +54,16 @@ export async function listCases({ includeClosed = false } = {}) {
 }
 
 export async function getCase(id) {
+  if (isLive) {
+    const [detail, observables] = await Promise.all([
+      http(`/api/cases/${id}`),
+      http(`/api/cases/${id}/observables`),
+    ])
+    return {
+      ...detail, observables, files: [],
+      tenant: detail.tenant ?? { id: detail.tenantId, name: 'Onbekende klant' },
+    }
+  }
   await delay(80)
   const db = getDb()
   const c = assertVisible(db.cases.find((x) => x.id === id))
@@ -72,6 +81,7 @@ export async function getCase(id) {
 }
 
 export async function getTimeline(caseId) {
+  if (isLive) return http(`/api/cases/${caseId}/timeline`)
   await delay(60)
   const db = getDb()
   assertVisible(db.cases.find((x) => x.id === caseId))
