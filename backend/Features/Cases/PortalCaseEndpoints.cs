@@ -9,6 +9,15 @@ public static class PortalCaseEndpoints
 {
     public static void MapPortalCaseEndpoints(this IEndpointRouteBuilder app)
     {
+        // US-24 AC 3: alleen de naam van de eigen klant
+        app.MapGet("/api/portal/tenant", async (ClaimsPrincipal user, SocDbContext db, CancellationToken ct) =>
+        {
+            if (!CaseFileEndpoints.TryGetTenantId(user, out var tenantId)) return Results.NotFound();
+            var tenant = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId)
+                .Select(t => new { t.Id, t.Name }).SingleOrDefaultAsync(ct);
+            return tenant is null ? Results.NotFound() : Results.Ok(tenant);
+        }).RequireAuthorization("ClientOnly").WithTags("Cases");
+
         var group = app.MapGroup("/api/portal/cases")
             .RequireAuthorization(policy => policy.RequireRole(nameof(User.UserRole.Client))).WithTags("Cases");
 
@@ -19,7 +28,9 @@ public static class PortalCaseEndpoints
                 .OrderByDescending(c => c.CreatedAt)
                 .Select(c => new
                 {
-                    c.Id, c.Title, Status = c.Status.ToString(), c.Classification, c.Impact, c.CreatedAt, c.ClosedAt,
+                    c.Id, c.Title, Status = c.Status.ToString(), c.Classification, c.Impact,
+                    CreatedAt = DateTime.SpecifyKind(c.CreatedAt, DateTimeKind.Utc),
+                    ClosedAt = c.ClosedAt == null ? (DateTime?)null : DateTime.SpecifyKind(c.ClosedAt.Value, DateTimeKind.Utc),
                     HasFinalReport = c.FinalReportFileId != null
                 }).ToListAsync(ct);
             return Results.Ok(cases);
@@ -32,7 +43,9 @@ public static class PortalCaseEndpoints
                 .Select(c => new
                 {
                     c.Id, c.Title, c.Description, Status = c.Status.ToString(),
-                    c.Classification, c.Impact, c.Triage, c.CreatedAt, c.ClosedAt,
+                    c.Classification, c.Impact, c.Triage,
+                    CreatedAt = DateTime.SpecifyKind(c.CreatedAt, DateTimeKind.Utc),
+                    ClosedAt = c.ClosedAt == null ? (DateTime?)null : DateTime.SpecifyKind(c.ClosedAt.Value, DateTimeKind.Utc),
                     FinalReport = db.CaseFiles.Where(f => f.Id == c.FinalReportFileId && f.CaseId == c.Id && f.TenantId == tenantId)
                         .Select(f => new { f.Id, f.Name, f.Size }).FirstOrDefault()
                 }).SingleOrDefaultAsync(ct);

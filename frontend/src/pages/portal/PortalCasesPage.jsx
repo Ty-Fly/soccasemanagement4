@@ -38,7 +38,7 @@ export default function PortalCasesPage() {
         </div>
       </div>
       <ErrorBox error={error} />
-      {!data ? <Loading /> : (
+      {!data ? !error && <Loading /> : (
         <>
           <section className="panel">
             <div className="panel-head"><h2>Lopend</h2><span className="small muted">{open.length}</span></div>

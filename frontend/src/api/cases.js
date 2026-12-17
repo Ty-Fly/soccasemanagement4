@@ -405,6 +405,17 @@ function demoPdf(c, f) {
   return new Blob([pdf], { type: 'application/pdf' })
 }
 
+// US-24 AC 3: naam van de eigen klant voor de kop van het portaal
+export async function getMyTenant() {
+  if (isLive) {
+    const tenant = await http('/api/portal/tenant')
+    return { ...tenant, initials: tenant.name.slice(0, 1).toUpperCase(), color: '#2F6FDB' }
+  }
+  const tenant = getDb().tenants.find((t) => t.id === currentUser().tenantId)
+  if (!tenant) throw new NotFoundError()
+  return clone({ id: tenant.id, name: tenant.name, initials: tenant.initials, color: tenant.color })
+}
+
 // US-24: cases van de eigen klant (klantportaal)
 export async function listMyCases() {
   if (isLive) return http('/api/portal/cases')
