@@ -1,4 +1,4 @@
-// Case-detail: US-11 t/m US-21 en US-27
+// Case-detail: US-11 t/m US-21, US-25/US-26 (live updates & melding klantbericht) en US-27
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import * as api from '../api/cases'
@@ -471,11 +471,14 @@ export default function CaseDetailPage() {
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') || 'timeline'
-  const caseQ = useQuery(() => api.getCase(id), [id])
-  const tl = useQuery(() => api.getTimeline(id), [id])
+  // US-25 & US-26: elke 3,5s verversen (< 5s) zodat nieuwe klantberichten en statuswijzigingen live doorkomen
+  const caseQ = useQuery(() => api.getCase(id), [id], { pollMs: 3500 })
+  const tl = useQuery(() => api.getTimeline(id), [id], { pollMs: 3500 })
   const colleagues = useQuery(() => api.listColleagues(), [])
   const action = useAction()
   const now = useNow()
+  const toast = useToast()
+  const seenClientMsgId = useRef(null)
   const c = caseQ.data
 
   const refreshCaseAndTimeline = async () => {
@@ -487,6 +490,25 @@ export default function CaseDetailPage() {
     return () => setRailFocus(null)
   }, [c])
 
+  // US-26: toon een toastmelding wanneer een nieuw bericht van de klant binnenkomt (vooral voor de behandelaar)
+  const clientMessages = (tl.data || []).filter((e) => e.type === 'Message' && e.direction === 'fromClient')
+  const latestClientMessage = clientMessages[clientMessages.length - 1]
+  useEffect(() => {
+    if (!latestClientMessage) return
+    if (seenClientMsgId.current === null) {
+      seenClientMsgId.current = latestClientMessage.id
+      return
+    }
+    if (latestClientMessage.id !== seenClientMsgId.current) {
+      seenClientMsgId.current = latestClientMessage.id
+      const isAssignee = c?.assignedToUserId === user?.userId
+      toast({
+        title: isAssignee ? 'Nieuw klantbericht voor jou als behandelaar' : 'Nieuw klantbericht op case',
+        text: `${latestClientMessage.authorName}: ${latestClientMessage.content}`,
+      })
+    }
+  }, [latestClientMessage, c?.assignedToUserId, user?.userId, toast])
+
   if (caseQ.error?.status === 404) return <Empty title="Case niet gevonden">Deze case bestaat niet of je hebt er geen toegang toe. <Link to="/cases">Terug naar cases</Link></Empty>
   if (caseQ.error) return <ErrorBox error={caseQ.error} />
   if (!c) return <Loading />
@@ -496,6 +518,7 @@ export default function CaseDetailPage() {
   const entries = tl.data || []
   const sla = slaState(c, now)
   const messages = entries.filter((e) => e.type === 'Message').length
+  const isAssignee = c.assignedToUserId === user.userId
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
     { key: 'chat', label: 'Klantcontact', count: messages },
@@ -576,6 +599,24 @@ export default function CaseDetailPage() {
           <ErrorBox error={action.error} />
         </div>
       </section>
+
+      {/* US-26: zichtbare melding bij nieuw bericht van de klant */}
+      {latestClientMessage && (
+        <div className="alert-box warn" role="status">
+          <strong>{isAssignee ? 'Melding voor behandelaar — nieuw klantbericht:' : 'Nieuw klantbericht op deze case:'}</strong>{' '}
+          <span>
+            {latestClientMessage.authorName} ({formatDateTime(latestClientMessage.createdAt)}): “{latestClientMessage.content}”
+          </span>{' '}
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            onClick={() => setParams({ tab: 'chat' }, { replace: true })}
+          >
+            Naar klantcontact
+          </button>
+        </div>
+      )}
 
       <div className="case-layout">
         <div className="stack">
