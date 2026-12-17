@@ -1,3 +1,4 @@
+
 // Cases: US-11 t/m US-21 en US-27.
 import { isLive } from '../config'
 import { http } from './http'
@@ -36,7 +37,6 @@ export async function listCases({ includeClosed = false } = {}) {
       const serverTime = new Date(c.serverTimeUtc).getTime()
       return {
         ...c,
-        // Verschil tussen server- en browserklok, zodat de SLA-timer met servertijd rekent
         serverTimeOffsetMs: Number.isFinite(serverTime) ? serverTime - receivedAt : 0,
         tenant: c.tenant ?? { id: c.tenantId, name: c.tenantName },
         assignedTo: c.assignedTo ?? (c.assignedToUserId ? { id: c.assignedToUserId, name: c.assignedToName } : null),
@@ -55,7 +55,7 @@ export async function listCases({ includeClosed = false } = {}) {
 
 export async function getCase(id) {
   if (isLive) {
-        const [detail, observables, playbook, files] = await Promise.all([
+    const [detail, observables, playbook, files] = await Promise.all([
       http(`/api/cases/${id}`),
       http(`/api/cases/${id}/observables`),
       http(`/api/cases/${id}/playbook`),
@@ -70,7 +70,6 @@ export async function getCase(id) {
   const db = getDb()
   const c = assertVisible(db.cases.find((x) => x.id === id))
   const alerts = db.alerts.filter((a) => a.caseId === id)
-  // US-12 AC 3: iedere unieke observable één keer
   const seen = new Map()
   for (const a of alerts) {
     for (const o of a.observables || []) {
@@ -93,7 +92,7 @@ export async function getTimeline(caseId) {
   const client = currentUser().role === 'Client'
   return clone(
     db.timeline
-      .filter((e) => e.caseId === caseId && (!client || !e.isInternal)) // US-18 AC 3
+      .filter((e) => e.caseId === caseId && (!client || !e.isInternal))
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)),
   )
 }
@@ -157,18 +156,15 @@ export async function closeCaseAsFalsePositive(id) {
 
 // US-22 / US-17: triage, classificatie en impact
 export async function updateCaseDetails(id, { triage, classification, impact }) {
-  // Live-modus: stuurt de aangepaste details door naar het .NET-endpoint
   if (isLive) {
     const updated = await http(`/api/cases/${id}/details`, {
       method: 'PATCH',
       body: { triage, classification, impact },
     })
-    // Laat de UI weten dat de case is bijgewerkt
     emit(EVENTS.CaseUpdated, { caseId: id })
     return updated
   }
 
-  // Mock-modus: werkt de lokale mock-database en tijdlijn bij
   await delay()
   const user = assertEmployee()
   mutate((db) => {
@@ -206,10 +202,30 @@ export async function changeStatus(id, status) {
 
 // US-18: notitie (intern, niet verwijderbaar)
 export async function addNote(id, text) {
+  const content = text?.trim()
+
+  if (!content) throw new ValidationError('Schrijf eerst een notitie.')
+  if (content.length > 5000) {
+    throw new ValidationError('Een notitie mag maximaal 5000 tekens bevatten.')
+  }
+
+  if (isLive) {
+    assertEmployee()
+    const entry = await http(`/api/cases/${id}/notes`, {
+      method: 'POST',
+      body: { content },
+    })
+    emit(EVENTS.CaseUpdated, { caseId: id })
+    return entry
+  }
+
   await delay()
   const user = assertEmployee()
-  if (!text.trim()) throw new ValidationError('Schrijf eerst een notitie.')
-  mutate((db) => addEntry(db, db.cases.find((x) => x.id === id), 'Note', text.trim(), user))
+  mutate((db) => {
+    const c = db.cases.find((x) => x.id === id)
+    if (!c) throw new NotFoundError()
+    addEntry(db, c, 'Note', content, user)
+  })
   emit(EVENTS.CaseUpdated, { caseId: id })
 }
 
@@ -342,7 +358,7 @@ export async function setFinalReport(id, fileId) {
   emit(EVENTS.CaseUpdated, { caseId: id })
 }
 
-// Alleen voor de demo: zet een voorbeeld-eindrapport klaar en deel het met de klant (geen PDF van je laptop nodig)
+// Alleen voor de demo: zet een voorbeeld-eindrapport klaar en deel het met de klant
 export async function addDemoFinalReport(id) {
   await delay(200)
   const user = assertEmployee()
@@ -429,10 +445,10 @@ export async function listMyCases() {
   )
 }
 
-// US-25: wat de klant van een case mag zien (geen observables, notities, keystore)
+// US-25: wat de klant van een case mag zien
 export async function getMyCase(id) {
   if (isLive) return http(`/api/portal/cases/${id}`)
-  await delay(80)
+  await delay()
   const db = getDb()
   const c = assertVisible(db.cases.find((x) => x.id === id))
   return clone({
