@@ -57,7 +57,7 @@ public static class SendCaseMessageEndpoint
                 return Results.NotFound();
 
             // Klanten mogen alleen berichten sturen bij cases
-            // van hun eigen tenant.
+            // van hun eigen tenant (multi-tenant isolatie).
             if (sender.Role == User.UserRole.Client)
             {
                 if (!currentTenant.HasTenantAccess(targetCase.TenantId))
@@ -75,7 +75,6 @@ public static class SendCaseMessageEndpoint
 
             var isClient = sender.Role == User.UserRole.Client;
             var slaStopped = false;
-
             var now = DateTime.UtcNow;
 
             await using var transaction =
@@ -83,7 +82,7 @@ public static class SendCaseMessageEndpoint
                     IsolationLevel.ReadCommitted,
                     ct);
 
-            // Bericht toevoegen aan de timeline.
+            // Bericht toevoegen aan de tijdlijn (publiek voor klant en SOC).
             var entry = timeline.Add(
                 targetCase,
                 TimelineEntry.EntryType.Message,
@@ -126,6 +125,26 @@ public static class SendCaseMessageEndpoint
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
+            // US-26: Stuur een realtime SignalR-melding bij een nieuw bericht.
+            // Wanneer het bericht van de klant komt, bevat de payload het ID van de behandelaar
+            // (assignedToUserId) zodat de UI de behandelaar gericht kan notificeren.
+            await hub.Clients
+                .Group(SocHub.EmployeesGroup)
+                .SendAsync(
+                    "MessageReceived",
+                    new
+                    {
+                        caseId = targetCase.Id,
+                        entryId = entry.Id,
+                        fromClient = isClient,
+                        authorName = sender.Name,
+                        content = entry.Content,
+                        assignedToUserId = targetCase.AssignedToUserId,
+                        createdAt = entry.CreatedAt,
+                        serverTimeUtc = DateTime.UtcNow
+                    },
+                    ct);
+
             // Alleen een nieuwe eerste SOC-reactie veroorzaakt dit event.
             if (slaStopped)
             {
@@ -150,13 +169,15 @@ public static class SendCaseMessageEndpoint
                 entry.CreatedAt,
                 entry.IsInternal,
                 slaStopped,
-                firstResponseAt = targetCase.FirstResponseAt
+                firstResponseAt = targetCase.FirstResponseAt,
+                // Geeft terug welke behandelaar is genotificeerd (US-26)
+                notifiedAssigneeUserId = isClient ? targetCase.AssignedToUserId : null
             });
         })
         .RequireAuthorization()
         .WithName("SendCaseMessage")
         .WithTags("Cases")
         .WithSummary(
-            "Verstuurt een bericht bij een case en stopt de SLA bij de eerste SOC-reactie");
+            "Verstuurt een bericht bij een case, stopt de SLA bij de eerste SOC-reactie en meldt nieuwe klantberichten");
     }
 }

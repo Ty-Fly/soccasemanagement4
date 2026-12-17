@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribe } from '../api/realtime'
 
-// Haalt data op en haalt opnieuw op bij een realtime-event (NFR-03, < 5 sec).
+// Haalt data op en haalt opnieuw op bij een realtime-event of polling-interval (< 5 sec).
 // `events`: lijst eventnamen waarop ververst wordt; leeg = op alle events.
-export function useQuery(fetcher, deps = [], { events = [] } = {}) {
+// `pollMs`: optioneel interval in ms (bijv. 3500 voor US-25 / US-26).
+export function useQuery(fetcher, deps = [], { events = [], pollMs = 0 } = {}) {
   const [state, setState] = useState({ data: null, error: null, loading: true })
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setState((s) => ({ ...s, loading: true }))
+    }
     try {
       const data = await fetcherRef.current()
       setState({ data, error: null, loading: false })
@@ -19,20 +23,36 @@ export function useQuery(fetcher, deps = [], { events = [] } = {}) {
   }, deps)
 
   useEffect(() => {
-    setState((s) => ({ ...s, loading: true }))
-    load()
+    load({ silent: false })
   }, [load])
 
   const eventKey = events.join(',')
   useEffect(
     () =>
       subscribe((name) => {
-        if (!eventKey || eventKey.split(',').includes(name)) load()
+        if (!eventKey || eventKey.split(',').includes(name)) {
+          load({ silent: true })
+        }
       }),
     [load, eventKey],
   )
 
-  return { ...state, reload: load }
+  useEffect(() => {
+    if (!pollMs || pollMs <= 0) return
+    const tick = () => {
+      if (document.visibilityState === 'visible') {
+        load({ silent: true })
+      }
+    }
+    const timer = setInterval(tick, pollMs)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [load, pollMs])
+
+  return { ...state, reload: () => load({ silent: true }) }
 }
 
 // Tikt iedere seconde, voor live SLA-timers
