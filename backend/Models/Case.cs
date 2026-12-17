@@ -15,6 +15,7 @@ public sealed class Case
 
     public int Id { get; set; }
     public int TenantId { get; set; }
+    public int? FinalReportFileId { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
     public CaseStatus Status { get; set; } = CaseStatus.DetectieEnAnalyse; // Start op "Detectie en analyse" (US-08 AC 3)

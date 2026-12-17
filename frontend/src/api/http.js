@@ -15,9 +15,10 @@ export function isBackendUnreachable(error) {
   return !(error instanceof ApiError) || [502, 503, 504].includes(error.status)
 }
 
-export async function http(path, { method = 'GET', body, auth = true, signal } = {}) {
+export async function http(path, { method = 'GET', body, auth = true, signal, asBlob = false } = {}) {
   const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
 
   const session = getSession()
   if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`
@@ -25,9 +26,11 @@ export async function http(path, { method = 'GET', body, auth = true, signal } =
   const response = await fetch(path, {
     method,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: isForm || body === undefined ? body : JSON.stringify(body),
     signal,
   })
+
+  if (response.ok && asBlob) return response.blob()
 
   const text = await response.text()
   let data = null

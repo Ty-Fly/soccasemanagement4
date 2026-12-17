@@ -160,7 +160,7 @@ function Playbook({ caseItem, readOnly, onRefresh }) {
                     }}
                   >
                     <label htmlFor={`r-${d.id}`} className="small"><b>Waarom sla je deze stap over?</b> Minimaal 10 tekens; de reden komt in de tijdlijn.</label>
-                    <textarea id={`r-${d.id}`} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} />
+                    <textarea id={`r-${d.id}`} className="textarea" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
                     <div className="row">
                       <button className="btn sm primary" disabled={action.pending}>Stap overslaan</button>
                       <button type="button" className="btn sm" onClick={() => { setSkipping(null); action.setError(null) }}>Annuleren</button>
@@ -227,8 +227,21 @@ function Files({ caseItem, readOnly, onRefresh }) {
   const action = useAction()
   const [over, setOver] = useState(false)
   const input = useRef(null)
-  const upload = (files) =>
-    Promise.all([...files].map((f) => action.run(() => api.uploadFile(caseItem.id, f)))).then(() => onRefresh?.())
+  const upload = async (files) => {
+    const selected = [...files]
+    await action.run(async () => {
+      const errors = []
+      for (const file of selected) {
+        try {
+          await api.uploadFile(caseItem.id, file)
+        } catch (error) {
+          errors.push(error.message)
+        }
+      }
+      if (errors.length) throw new Error(errors.join(' '))
+    })
+    await onRefresh?.()
+  }
   return (
     <div className="stack">
       {!readOnly && (
@@ -236,10 +249,10 @@ function Files({ caseItem, readOnly, onRefresh }) {
           className={`dropzone ${over ? 'over' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }}
           onDragLeave={() => setOver(false)}
-          onDrop={(e) => { e.preventDefault(); setOver(false); upload(e.dataTransfer.files) }}
+          onDrop={(e) => { e.preventDefault(); setOver(false); if (!action.pending) upload(e.dataTransfer.files) }}
         >
           <p>Sleep PDF-bestanden hierheen of</p>
-          <button className="btn sm" style={{ marginTop: 8 }} onClick={() => input.current.click()}>Bestand kiezen</button>
+          <button className="btn sm" disabled={action.pending} style={{ marginTop: 8 }} onClick={() => input.current.click()}>Bestand kiezen</button>
           <input ref={input} type="file" accept="application/pdf,.pdf" hidden multiple onChange={(e) => { upload(e.target.files); e.target.value = '' }} />
           <p className="small" style={{ marginTop: 8 }}>Alleen PDF, maximaal 25 MB.</p>
         </div>
@@ -276,10 +289,11 @@ function Files({ caseItem, readOnly, onRefresh }) {
                 <td>{f.isFinalReport ? <span className="badge st-ok">Eindrapport</span> : <span className="muted">Nee</span>}</td>
                 <td>
                   <div className="actions">
-                    <button className="btn sm" onClick={() => api.downloadFile(caseItem.id, f.id)}>Downloaden</button>
+                    <button className="btn sm" disabled={action.pending} onClick={() => action.run(() => api.downloadFile(caseItem.id, f.id, f.name))}>Downloaden</button>
                     {!f.isFinalReport && !readOnly && (
                       <button
                         className="btn sm"
+                        disabled={action.pending}
                         onClick={async () => {
                           const ok = await action.run(async () => {
                             await api.setFinalReport(caseItem.id, f.id)
@@ -474,6 +488,7 @@ export default function CaseDetailPage() {
   }, [c])
 
   if (caseQ.error?.status === 404) return <Empty title="Case niet gevonden">Deze case bestaat niet of je hebt er geen toegang toe. <Link to="/cases">Terug naar cases</Link></Empty>
+  if (caseQ.error) return <ErrorBox error={caseQ.error} />
   if (!c) return <Loading />
 
   const closed = c.status === 'Gesloten'
@@ -484,9 +499,9 @@ export default function CaseDetailPage() {
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
     { key: 'chat', label: 'Klantcontact', count: messages },
-    { key: 'playbook', label: 'Playbook' },
+    ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
     { key: 'observables', label: 'Observables', count: c.observables.length },
-    { key: 'files', label: 'Bestanden', count: c.files.length },
+    ...(c.files ? [{ key: 'files', label: 'Bestanden', count: c.files.length }] : []),
     { key: 'alerts', label: 'Alerts', count: c.alerts.length },
   ]
 
@@ -578,9 +593,9 @@ export default function CaseDetailPage() {
             <div className="panel-body" role="tabpanel">
               {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
-              {tab === 'playbook' && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'playbook' && c.playbook && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
-              {tab === 'files' && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
+              {tab === 'files' && c.files && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'alerts' && <Linked alerts={c.alerts} />}
             </div>
           </section>
