@@ -176,27 +176,6 @@ namespace backend.Migrations
                     b.ToTable("Cases");
                 });
 
-            modelBuilder.Entity("backend.Models.CasePlaybookStep", b =>
-                {
-                    b.Property<int>("CaseId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("StepId")
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<string>("SkipReason")
-                        .HasMaxLength(2000)
-                        .HasColumnType("nvarchar(2000)");
-
-                    b.Property<int>("TimelineEntryId")
-                        .HasColumnType("int");
-
-                    b.HasKey("CaseId", "StepId");
-
-                    b.HasIndex("TimelineEntryId");
-
-                    b.ToTable("CasePlaybookSteps");
             modelBuilder.Entity("backend.Models.CaseFile", b =>
                 {
                     b.Property<int>("Id")
@@ -236,6 +215,29 @@ namespace backend.Migrations
                     b.HasIndex("UploadedByUserId");
 
                     b.ToTable("CaseFiles");
+                });
+
+            modelBuilder.Entity("backend.Models.CasePlaybookStep", b =>
+                {
+                    b.Property<int>("CaseId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StepId")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("TimelineEntryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CaseId", "StepId");
+
+                    b.HasIndex("TimelineEntryId");
+
+                    b.ToTable("CasePlaybookSteps");
                 });
 
             modelBuilder.Entity("backend.Models.HandoverItem", b =>
@@ -547,8 +549,26 @@ namespace backend.Migrations
                     b.Navigation("AssignedToUser");
                 });
 
-            modelBuilder.Entity("backend.Models.CasePlaybookStep", b =>
             modelBuilder.Entity("backend.Models.CaseFile", b =>
+                {
+                    b.HasOne("backend.Models.Case", "Case")
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("backend.Models.User", "UploadedByUser")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+
+                    b.Navigation("UploadedByUser");
+                });
+
+            modelBuilder.Entity("backend.Models.CasePlaybookStep", b =>
                 {
                     b.HasOne("backend.Models.Case", "Case")
                         .WithMany()
@@ -559,16 +579,12 @@ namespace backend.Migrations
                     b.HasOne("backend.Models.TimelineEntry", "TimelineEntry")
                         .WithMany()
                         .HasForeignKey("TimelineEntryId")
-                    b.HasOne("backend.Models.User", "UploadedByUser")
-                        .WithMany()
-                        .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("Case");
 
                     b.Navigation("TimelineEntry");
-                    b.Navigation("UploadedByUser");
                 });
 
             modelBuilder.Entity("backend.Models.HandoverItem", b =>
