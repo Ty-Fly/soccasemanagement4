@@ -1,126 +1,102 @@
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using backend.Data;
 using backend.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Features.HandoverReports;
 
 public static class GetActiveHandoverReportEndpoint
 {
-    // Bepaalt op basis van het UTC-uur welke dienst actief is (Nacht, Dag of Avond) en wat de begin-/eindtijd is
-    private static (string Shift, DateTime StartsAt, DateTime EndsAt) GetShiftWindow(DateTime utcNow)
+    private static readonly TimeZoneInfo ShiftTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Amsterdam");
+
+    private static (string Shift, DateTime StartsAt, DateTime EndsAt) GetShiftWindow(DateTime timestamp)
     {
-        var hour = utcNow.Hour;
-        var dayStart = new DateTime(utcNow.Year, utcNow.Month, utcNow.Day, 0, 0, 0, DateTimeKind.Utc);
-
-        if (hour < 8)
-            return ("Nachtdienst", dayStart, dayStart.AddHours(8));
-        if (hour < 16)
-            return ("Dagdienst", dayStart.AddHours(8), dayStart.AddHours(16));
-
-        return ("Avonddienst", dayStart.AddHours(16), dayStart.AddHours(24));
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(timestamp, DateTimeKind.Utc), ShiftTimeZone);
+        var day = local.Date;
+        var (shift, start, end) = local.Hour switch
+        {
+            < 7 => ("Nachtdienst", day.AddHours(-1), day.AddHours(7)),
+            < 15 => ("Dagdienst", day.AddHours(7), day.AddHours(15)),
+            < 23 => ("Avonddienst", day.AddHours(15), day.AddHours(23)),
+            _ => ("Nachtdienst", day.AddHours(23), day.AddHours(31))
+        };
+        return (shift, TimeZoneInfo.ConvertTimeToUtc(start, ShiftTimeZone), TimeZoneInfo.ConvertTimeToUtc(end, ShiftTimeZone));
     }
 
-    // Zet een HandoverReport-entiteit om naar het exacte JSON-formaat dat de frontend verwacht
-    private static object MapReport(HandoverReport r)
+    private static IQueryable<HandoverReport> WithItems(SocDbContext db) =>
+        db.HandoverReports.AsNoTracking().Include(r => r.Items).ThenInclude(i => i.LinkedCases);
+
+    private static Task<HandoverReport?> FindReport(SocDbContext db, DateTime start, DateTime end, CancellationToken ct) =>
+        WithItems(db).Where(r => r.CreatedAt >= start && r.CreatedAt < end)
+            .OrderByDescending(r => r.AutomaticShiftStartAt != null)
+            .ThenByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+
+    private static object MapReport(HandoverReport report)
     {
-        var (shift, startsAt, endsAt) = GetShiftWindow(r.CreatedAt);
+        var (shift, startsAt, endsAt) = GetShiftWindow(report.CreatedAt);
         return new
         {
-            r.Id,
-            r.TenantId,
-            r.Title,
-            r.Content,
-            Shift = shift,
-            StartsAt = startsAt,
-            EndsAt = endsAt,
-            r.CreatedAt,
-            // Sorteer items van nieuw naar oud en stuur alleen de ID's van gekoppelde cases mee
-            Items = r.Items
-                .OrderByDescending(i => i.CreatedAt)
-                .Select(i => new
-                {
-                    i.Id,
-                    i.HandoverReportId,
-                    i.Category,
-                    i.Text,
-                    i.Author,
-                    i.CreatedAt,
-                    i.ClientId,
-                    LinkedCaseIds = i.LinkedCases.Select(c => c.Id).ToList()
-                })
-                .ToList()
+            report.Id, report.Title, report.Content, Shift = shift, StartsAt = startsAt, EndsAt = endsAt,
+            Items = report.Items.OrderByDescending(i => i.CreatedAt).Select(i => new
+            {
+                i.Id, i.Category, i.Text, i.Author, i.ClientId,
+                CreatedAt = DateTime.SpecifyKind(i.CreatedAt, DateTimeKind.Utc),
+                LinkedCaseIds = i.LinkedCases.Select(c => c.Id).ToList()
+            }).ToList()
         };
     }
 
     public static void MapGetActiveHandoverReport(this IEndpointRouteBuilder app)
     {
-        // GET-endpoint voor het overdrachtsoverzicht (huidige dienst, vorige dienst en open cases)
-        app.MapGet("/api/handover-reports/active-shift", async (SocDbContext db) =>
-        {
-            // 1. Haal alle rapporten op inclusief hun items en de gekoppelde cases per item
-            var reports = await db.HandoverReports
-                .Include(r => r.Items)
-                    .ThenInclude(i => i.LinkedCases)
-                .OrderByDescending(r => r.CreatedAt)
-                .ToListAsync();
+        var group = app.MapGroup("/api/handover-reports").RequireAuthorization("EmployeeOnly").WithTags("Handover Reports");
 
-            // 2. Als er nog geen rapport in de database staat, maak direct een rapport voor de huidige dienst aan
-            var latestReport = reports.FirstOrDefault();
-            if (latestReport is null)
+        group.MapGet("", async (SocDbContext db, CancellationToken ct) =>
+        {
+            var (_, start, _) = GetShiftWindow(DateTime.UtcNow);
+            var reports = await WithItems(db).Where(r => r.CreatedAt < start)
+                .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).ToListAsync(ct);
+            return Results.Ok(reports.Select(MapReport));
+        });
+
+        group.MapGet("/active-shift", async (SocDbContext db, CancellationToken ct) =>
+        {
+            var now = DateTime.UtcNow;
+            var (shift, start, end) = GetShiftWindow(now);
+            var (_, previousStart, _) = GetShiftWindow(start.AddTicks(-1));
+            var current = await FindReport(db, start, end, ct);
+            if (current is null)
             {
-                var now = DateTime.UtcNow;
-                var (shift, _, _) = GetShiftWindow(now);
-                latestReport = new HandoverReport
+                current = new HandoverReport
                 {
-                    TenantId = 0,
-                    Title = $"{shift} - {now:yyyy-MM-dd}",
-                    Content = string.Empty,
-                    CreatedAt = now
+                    TenantId = 0, Title = $"{shift} - {TimeZoneInfo.ConvertTimeFromUtc(now, ShiftTimeZone):yyyy-MM-dd}",
+                    Content = string.Empty, CreatedAt = now, AutomaticShiftStartAt = start
                 };
-                db.HandoverReports.Add(latestReport);
-                await db.SaveChangesAsync();
-                reports.Insert(0, latestReport);
+                db.HandoverReports.Add(current);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException)
+                {
+                    var existing = await FindReport(db, start, end, ct);
+                    if (existing is null) throw;
+                    current = existing;
+                }
             }
 
-            // 3. Het op één na nieuwste rapport is de overdracht van de vorige ploeg (kan null zijn)
-            var previousReport = reports.Skip(1).FirstOrDefault();
-
-            // 4. Haal alle klanten (tenants) op zodat de frontend klantnamen kan tonen in dropdowns
-            var tenants = await db.Tenants
-                .OrderBy(t => t.Id)
-                .Select(t => new { t.Id, t.Name })
-                .ToListAsync();
-
-            // 5. Haal alle nog niet gesloten cases op als suggesties om aan de overdracht te koppelen
-            var openCases = await db.Cases
-                .Where(c => c.Status != Case.CaseStatus.Gesloten)
+            var previous = await FindReport(db, previousStart, start, ct);
+            var tenants = await db.Tenants.OrderBy(t => t.Id).Select(t => new { t.Id, t.Name }).ToListAsync(ct);
+            var openCases = await db.Cases.Where(c => c.Status != Case.CaseStatus.Gesloten)
                 .OrderByDescending(c => c.CreatedAt)
                 .Select(c => new
                 {
-                    c.Id,
-                    c.Title,
-                    c.TenantId,
-                    TenantName = tenants
-                        .Where(t => t.Id == c.TenantId)
-                        .Select(t => t.Name)
-                        .FirstOrDefault() ?? $"Klant {c.TenantId}"
-                })
-                .ToListAsync();
-
-            // 6. Stuur het complete overzicht terug naar de frontend
+                    c.Id, c.Title, c.TenantId,
+                    TenantName = db.Tenants.Where(t => t.Id == c.TenantId).Select(t => t.Name).FirstOrDefault()
+                }).ToListAsync(ct);
             return Results.Ok(new
             {
-                Current = MapReport(latestReport),
-                Previous = previousReport is null ? null : MapReport(previousReport),
-                SuggestedOpenCases = openCases,
-                Tenants = tenants
+                Current = MapReport(current), Previous = previous is null ? null : MapReport(previous),
+                SuggestedOpenCases = openCases, Tenants = tenants
             });
-        })
-        // Alleen SOC-medewerkers mogen overdrachtsrapporten inzien
-        .RequireAuthorization("EmployeeOnly")
-        .WithTags("Handover Reports");
+        });
     }
 }

@@ -6,6 +6,11 @@ namespace backend.Features.Cases;
 
 public static class GetCaseDetailEndpoints
 {
+    internal static IQueryable<TimelineEntry> Timeline(SocDbContext db, int id) =>
+        db.TimelineEntries.AsNoTracking()
+            .Where(e => e.CaseId == id && e.Case != null && e.TenantId == e.Case.TenantId)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id);
+
     public static void MapGetCaseDetailEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/cases/{id:int}").RequireAuthorization("EmployeeOnly").WithTags("Cases");
@@ -31,9 +36,7 @@ public static class GetCaseDetailEndpoints
 
         group.MapGet("/timeline", async (int id, SocDbContext db, CancellationToken ct) =>
         {
-            var entries = await db.TimelineEntries.AsNoTracking()
-                .Where(e => e.CaseId == id && e.Case != null && e.TenantId == e.Case.TenantId)
-                .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)
+            var entries = await Timeline(db, id)
                 .Select(e => new
                 {
                     e.Id, Type = e.Type.ToString(), e.Content, e.IsInternal, e.AuthorUserId,

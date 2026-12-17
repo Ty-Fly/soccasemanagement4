@@ -260,6 +260,8 @@ app.MapCreateNationalIncidentEndpoint(); // US-10
 app.MapGetCasesEndpoint();             // US-12/14
 app.MapGetCaseDetailEndpoints();
 app.MapCasePlaybookEndpoints();
+app.MapCaseFileEndpoints();
+app.MapPortalCaseEndpoints();
 app.MapGetCaseObservablesEndpoint();   // US-12
 app.MapSendCaseMessageEndpoint();      // US-14/27
 app.MapRegisterUserEndpoint();        // US-02

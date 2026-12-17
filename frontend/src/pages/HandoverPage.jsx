@@ -21,39 +21,42 @@ function toLocalDateInputValue(isoString) {
 // Rendert de lijst met overdrachtspunten van een rapport
 function ReportItems({ report, tenants = [] }) {
   const items = report?.items || []
-  if (!items.length) {
+  if (!items.length && !report?.content) {
     return <Empty title="Nog geen punten">Voeg toe wat de volgende ploeg moet weten.</Empty>
   }
 
   return (
-    <ul className="timeline">
-      {items.map((i) => {
-        // Fallback voorkomen crashes als een categorie ontbreekt of niet in HANDOVER_CATEGORIES staat
-        const categoryLabel = HANDOVER_CATEGORIES[i.category] || i.category || 'Overig'
-        // Ondersteun zowel linkedCaseIds als caseIds afhankelijk van de API-respons
-        const linkedCases = i.linkedCaseIds || i.caseIds || []
-        const clientName = tenants.find((t) => t.id === i.clientId)?.name
+    <>
+      {report.content && <p>{report.content}</p>}
+      <ul className="timeline">
+        {items.map((i) => {
+          // Fallback voorkomen crashes als een categorie ontbreekt of niet in HANDOVER_CATEGORIES staat
+          const categoryLabel = HANDOVER_CATEGORIES[i.category] || i.category || 'Overig'
+          // Ondersteun zowel linkedCaseIds als caseIds afhankelijk van de API-respons
+          const linkedCases = i.linkedCaseIds || i.caseIds || []
+          const clientName = tenants.find((t) => t.id === i.clientId)?.name
 
-        return (
-          <li key={i.id} className="tl-item">
-            <span className="tl-icon" aria-hidden="true">{categoryLabel[0]}</span>
-            <div>
-              <div className="tl-meta">
-                {/* Toont categorie, auteur en tijdstip van het overdrachtspunt */}
-                <b style={{ color: 'var(--text)' }}>{categoryLabel}</b> door {i.author || 'Onbekend'}, {formatDateTime(i.createdAt)}
-                {clientName && <span className="tag">{clientName}</span>}
-              </div>
-              <div className="tl-content">{i.text}</div>
-              {linkedCases.length > 0 && (
-                <div className="row small" style={{ marginTop: 4 }}>
-                  Cases: {linkedCases.map((id) => <Link key={id} to={`/cases/${id}`}>#{id}</Link>)}
+          return (
+            <li key={i.id} className="tl-item">
+              <span className="tl-icon" aria-hidden="true">{categoryLabel[0]}</span>
+              <div>
+                <div className="tl-meta">
+                  {/* Toont categorie, auteur en tijdstip van het overdrachtspunt */}
+                  <b style={{ color: 'var(--text)' }}>{categoryLabel}</b> door {i.author || 'Onbekend'}, {formatDateTime(i.createdAt)}
+                  {clientName && <span className="tag">{clientName}</span>}
                 </div>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ul>
+                <div className="tl-content">{i.text}</div>
+                {linkedCases.length > 0 && (
+                  <div className="row small" style={{ marginTop: 4 }}>
+                    Cases: {linkedCases.map((id) => <Link key={id} to={`/cases/${id}`}>#{id}</Link>)}
+                  </div>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
@@ -253,7 +256,7 @@ export default function HandoverPage() {
           </div>
         </div>
         <div className="panel-body stack">
-          {archive.length === 0 ? (
+          {all.error ? <ErrorBox error={all.error} /> : all.loading ? <Loading /> : archive.length === 0 ? (
             <p className="muted">Geen rapporten gevonden{date ? ' op deze datum' : ''}.</p>
           ) : (
             archive.map((r) => (

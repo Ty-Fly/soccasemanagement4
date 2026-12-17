@@ -12,6 +12,7 @@ public sealed class HandoverReport
     [Column(TypeName = "nvarchar(max)")]
     public required string Content { get; set; }
 
+    public DateTime? AutomaticShiftStartAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public ICollection<HandoverItem> Items { get; set; } = new List<HandoverItem>();
