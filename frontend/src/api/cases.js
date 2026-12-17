@@ -55,13 +55,14 @@ export async function listCases({ includeClosed = false } = {}) {
 
 export async function getCase(id) {
   if (isLive) {
-    const [detail, observables, files] = await Promise.all([
+        const [detail, observables, playbook, files] = await Promise.all([
       http(`/api/cases/${id}`),
       http(`/api/cases/${id}/observables`),
+      http(`/api/cases/${id}/playbook`),
       http(`/api/cases/${id}/files`),
     ])
     return {
-      ...detail, observables, files,
+      ...detail, ...playbook, observables, files,
       tenant: detail.tenant ?? { id: detail.tenantId, name: 'Onbekende klant' },
     }
   }
