@@ -1,3 +1,4 @@
+
 using System.Data;
 using System.Security.Claims;
 using backend.Data;
@@ -25,8 +26,11 @@ public static class SendCaseMessageEndpoint
             ICurrentTenant currentTenant,
             ITimelineService timeline,
             IHubContext<SocHub> hub,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
+            var logger = loggerFactory.CreateLogger("SendCaseMessageEndpoint");
+
             var content = request.Content?.Trim();
 
             if (string.IsNullOrWhiteSpace(content))
@@ -75,7 +79,6 @@ public static class SendCaseMessageEndpoint
 
             var isClient = sender.Role == User.UserRole.Client;
             var slaStopped = false;
-
             var now = DateTime.UtcNow;
 
             await using var transaction =
@@ -114,7 +117,6 @@ public static class SendCaseMessageEndpoint
                 }
                 else
                 {
-                    // Een andere SOC-reactie heeft de SLA al gestopt.
                     targetCase.FirstResponseAt = await db.Cases
                         .AsNoTracking()
                         .Where(c => c.Id == targetCase.Id)
@@ -126,20 +128,59 @@ public static class SendCaseMessageEndpoint
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
-            // Alleen een nieuwe eerste SOC-reactie veroorzaakt dit event.
-            if (slaStopped)
+            // Bericht pas na de databasecommit via SignalR versturen.
+            var messagePayload = new
+            {
+                messageId = entry.Id,
+                caseId = targetCase.Id,
+                tenantId = targetCase.TenantId,
+                fromClient = isClient,
+                assignedToUserId = targetCase.AssignedToUserId,
+                authorName = sender.Name,
+                content = entry.Content,
+                createdAt = entry.CreatedAt
+            };
+
+            try
             {
                 await hub.Clients
                     .Group(SocHub.EmployeesGroup)
                     .SendAsync(
-                        SocHubEvents.SlaStopped,
-                        new
-                        {
-                            caseId = targetCase.Id,
-                            firstResponseAt = targetCase.FirstResponseAt,
-                            serverTimeUtc = DateTime.UtcNow
-                        },
+                        SocHubEvents.MessageReceived,
+                        messagePayload,
                         ct);
+
+                await hub.Clients
+                    .Group(SocHub.TenantGroup(targetCase.TenantId))
+                    .SendAsync(
+                        SocHubEvents.MessageReceived,
+                        messagePayload,
+                        ct);
+
+                // Alleen een nieuwe eerste SOC-reactie veroorzaakt dit event.
+                if (slaStopped)
+                {
+                    await hub.Clients
+                        .Group(SocHub.EmployeesGroup)
+                        .SendAsync(
+                            SocHubEvents.SlaStopped,
+                            new
+                            {
+                                caseId = targetCase.Id,
+                                firstResponseAt = targetCase.FirstResponseAt,
+                                serverTimeUtc = DateTime.UtcNow
+                            },
+                            ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Het bericht is al opgeslagen. Een SignalR-probleem
+                // mag daarom geen fout op de opgeslagen verzending veroorzaken.
+                logger.LogWarning(
+                    ex,
+                    "SignalR melding versturen mislukt voor case {CaseId}.",
+                    targetCase.Id);
             }
 
             return Results.Ok(new

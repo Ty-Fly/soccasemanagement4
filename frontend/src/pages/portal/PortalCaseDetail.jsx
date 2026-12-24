@@ -1,7 +1,9 @@
-// US-25 (voortgang), US-26 (bericht sturen), US-29 (eindrapport downloaden)
+
+// US-25 (voortgang), US-26 (bericht sturen), US-29 (eindrapport downloaden), US-27 (realtime berichten)
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getMyCase, getTimeline, sendMessage, downloadFile } from '../../api/cases'
+import { subscribe, EVENTS } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { useQuery, useAction } from '../../lib/hooks'
 import { NIST_STATUSES, formatDateTime, formatBytes } from '../../lib/format'
@@ -17,14 +19,28 @@ export default function PortalCaseDetail() {
   const end = useRef(null)
   const messages = (tl.data || []).filter((e) => e.type === 'Message')
   const updates = (tl.data || []).filter((e) => e.type !== 'Message')
+
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })
   }, [messages.length])
+
+  // US-27: ververs berichten wanneer het SOC of de klant een bericht verstuurt.
+  useEffect(() => {
+    return subscribe((name, payload) => {
+      if (
+        name === EVENTS.Reconnected ||
+        (name === EVENTS.MessageReceived && Number(payload?.caseId) === id)
+      ) {
+        void tl.reload?.()
+      }
+    })
+  }, [id, tl.reload])
 
   // US-01 AC 1: case van een andere klant geeft 404, zonder te bevestigen dat die bestaat
   if (c.error?.status === 404) return <Empty title="Incident niet gevonden">Controleer de link, of ga terug naar <Link to="/portal">uw incidenten</Link>.</Empty>
   if (c.error) return <ErrorBox error={c.error} />
   if (!c.data) return <Loading />
+
   const caseItem = c.data
   const idx = NIST_STATUSES.findIndex((s) => s.key === caseItem.status)
 
@@ -48,7 +64,7 @@ export default function PortalCaseDetail() {
       <section className="panel">
         <div className="panel-head"><h2>Voortgang</h2></div>
         <div className="panel-body">
-          <div className="progress-nist" aria-label={`Fase ${idx + 1} van 5: ${NIST_STATUSES[idx].label}`}>
+          <div className="progress-nist" aria-label={`Fase ${idx + 1} van 5: ${NIST_STATUSES[idx]?.label ?? 'Onbekend'}`}>
             {NIST_STATUSES.map((s, i) => (
               <div key={s.key} className={i < idx ? 'done' : i === idx ? 'current' : ''} aria-current={i === idx ? 'step' : undefined}>{s.label}</div>
             ))}
@@ -102,7 +118,10 @@ export default function PortalCaseDetail() {
             onSubmit={async (e) => {
               e.preventDefault()
               const res = await action.run(() => sendMessage(caseItem.id, text))
-              if (res) setText('')
+              if (res) {
+                setText('')
+                await tl.reload?.()
+              }
             }}
           >
             <label htmlFor="m" className="sr-only">Bericht aan het SOC</label>
