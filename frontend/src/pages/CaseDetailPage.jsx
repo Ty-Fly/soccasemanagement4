@@ -1,7 +1,9 @@
+
 // Case-detail: US-11 t/m US-21 en US-27
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import * as api from '../api/cases'
+import { subscribe, EVENTS } from '../api/realtime'
 import { useAuth } from '../auth/AuthContext'
 import { useQuery, useAction, useNow } from '../lib/hooks'
 import { setRailFocus } from '../lib/railFocus'
@@ -77,9 +79,11 @@ function Chat({ caseItem, entries, userId, onRefresh }) {
   const end = useRef(null)
   const messages = entries.filter((e) => e.type === 'Message')
   const slaRunning = !caseItem.firstResponseAt
+
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })
   }, [messages.length])
+
   return (
     <div className="stack">
       <div className="chat">
@@ -99,7 +103,9 @@ function Chat({ caseItem, entries, userId, onRefresh }) {
           const res = await action.run(() => api.sendMessage(caseItem.id, text))
           if (res) {
             setText('')
-            if (res.stoppedSla) toast({ title: 'SLA-timer gestopt', text: 'De eerste klantcommunicatie is vastgelegd.' })
+            if (res.slaStopped) {
+              toast({ title: 'SLA-timer gestopt', text: 'De eerste klantcommunicatie is vastgelegd.' })
+            }
             await onRefresh?.()
           }
         }}
@@ -162,7 +168,7 @@ function Playbook({ caseItem, readOnly, onRefresh }) {
                     <label htmlFor={`r-${d.id}`} className="small"><b>Waarom sla je deze stap over?</b> Minimaal 10 tekens; de reden komt in de tijdlijn.</label>
                     <textarea id={`r-${d.id}`} className="textarea" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
                     <div className="row">
-                      <button className="btn sm primary" disabled={action.pending}>Stap overslaan</button>
+                      <button className="btn sm primary" disabled={action.pending || reason.trim().length < 10}>Stap overslaan</button>
                       <button type="button" className="btn sm" onClick={() => { setSkipping(null); action.setError(null) }}>Annuleren</button>
                       <span className="small muted num">{reason.trim().length}/10</span>
                     </div>
@@ -470,7 +476,8 @@ export default function CaseDetailPage() {
   const id = Number(useParams().id)
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || 'timeline'
+  const requestedTab = params.get('tab') || 'timeline'
+  const tab = requestedTab === 'chat' ? 'timeline' : requestedTab
   const caseQ = useQuery(() => api.getCase(id), [id])
   const tl = useQuery(() => api.getTimeline(id), [id])
   const colleagues = useQuery(() => api.listColleagues(), [])
@@ -481,6 +488,18 @@ export default function CaseDetailPage() {
   const refreshCaseAndTimeline = async () => {
     await Promise.all([caseQ.reload?.(), tl.reload?.()])
   }
+
+  // Nieuwe berichten en opnieuw verbinden verversen de case en tijdlijn.
+  useEffect(() => {
+    return subscribe((name, payload) => {
+      if (
+        name === EVENTS.Reconnected ||
+        (name === EVENTS.MessageReceived && Number(payload?.caseId) === id)
+      ) {
+        void Promise.all([caseQ.reload?.(), tl.reload?.()])
+      }
+    })
+  }, [id, caseQ.reload, tl.reload])
 
   useEffect(() => {
     if (c) setRailFocus(c)
@@ -495,10 +514,8 @@ export default function CaseDetailPage() {
   const readOnly = closed || user.role === 'AccountManager'
   const entries = tl.data || []
   const sla = slaState(c, now)
-  const messages = entries.filter((e) => e.type === 'Message').length
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
-    { key: 'chat', label: 'Klantcontact', count: messages },
     ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
     { key: 'observables', label: 'Observables', count: c.observables.length },
     ...(c.files ? [{ key: 'files', label: 'Bestanden', count: c.files.length }] : []),
@@ -592,7 +609,6 @@ export default function CaseDetailPage() {
             </div>
             <div className="panel-body" role="tabpanel">
               {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} onRefresh={refreshCaseAndTimeline} />}
-              {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'playbook' && c.playbook && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
               {tab === 'files' && c.files && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
@@ -601,6 +617,12 @@ export default function CaseDetailPage() {
           </section>
         </div>
         <aside className="case-side">
+          <section className="panel">
+            <div className="panel-head"><h2>Klantcontact</h2></div>
+            <div className="panel-body">
+              <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />
+            </div>
+          </section>
           <ClientContext tenant={c.tenant} />
           <TriageForm key={`${c.triage}|${c.classification}|${c.impact}|${c.status}`} caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />
           <section className="panel">
