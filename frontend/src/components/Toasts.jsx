@@ -1,3 +1,4 @@
+
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { subscribe, EVENTS } from '../api/realtime'
@@ -24,19 +25,48 @@ export function ToastProvider({ children }) {
     () =>
       subscribe((name, p, remote) => {
         if (!user || !remote) return
+
         const employee = user.role !== 'Client'
+
         if (name === EVENTS.AlertReceived && employee && ['Critical', 'High'].includes(p.severity)) {
-          push({ title: `Nieuwe alert: ${SEVERITY_LABELS[p.severity]}`, text: 'Er staat een nieuwe melding bovenaan de wachtrij.', to: '/alerts', crit: p.severity === 'Critical' })
+          push({
+            title: `Nieuwe alert: ${SEVERITY_LABELS[p.severity]}`,
+            text: 'Er staat een nieuwe melding bovenaan de wachtrij.',
+            to: '/alerts',
+            crit: p.severity === 'Critical',
+          })
         }
-        // US-26 AC 2: nieuw klantbericht geeft een melding bij de behandelaar
-        if (name === EVENTS.MessageReceived && p.fromClient && employee && (p.assignedToUserId === user.userId || !p.assignedToUserId)) {
-          push({ title: `Nieuw bericht van de klant in case #${p.caseId}`, to: `/cases/${p.caseId}?tab=chat` })
+
+        // US-26 AC 2: nieuw klantbericht geeft een melding bij de behandelaar.
+        if (
+          name === EVENTS.MessageReceived &&
+          p.fromClient &&
+          employee &&
+          (p.assignedToUserId === user.userId || !p.assignedToUserId)
+        ) {
+          push({
+            title: `Nieuw bericht van de klant in case #${p.caseId}`,
+            to: `/cases/${p.caseId}`,
+          })
         }
-        if (name === EVENTS.MessageReceived && !p.fromClient && !employee && p.tenantId === user.tenantId) {
-          push({ title: `Nieuw bericht van het SOC in case #${p.caseId}`, to: `/portal/cases/${p.caseId}` })
+
+        if (
+          name === EVENTS.MessageReceived &&
+          !p.fromClient &&
+          !employee &&
+          p.tenantId === user.tenantId
+        ) {
+          push({
+            title: `Nieuw bericht van het SOC in case #${p.caseId}`,
+            to: `/portal/cases/${p.caseId}`,
+          })
         }
+
         if (name === EVENTS.CaseUpdated && p.status && !employee) {
-          push({ title: `Case #${p.caseId} heeft een nieuwe status`, to: `/portal/cases/${p.caseId}` })
+          push({
+            title: `Case #${p.caseId} heeft een nieuwe status`,
+            to: `/portal/cases/${p.caseId}`,
+          })
         }
       }),
     [user, push],
@@ -51,9 +81,21 @@ export function ToastProvider({ children }) {
             <div className="toast-text">
               <b>{t.title}</b>
               {t.text && <span>{t.text} </span>}
-              {t.to && <Link to={t.to} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>Bekijken</Link>}
+              {t.to && (
+                <Link
+                  to={t.to}
+                  onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
+                >
+                  Bekijken
+                </Link>
+              )}
             </div>
-            <button aria-label="Melding sluiten" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>×</button>
+            <button
+              aria-label="Melding sluiten"
+              onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>
