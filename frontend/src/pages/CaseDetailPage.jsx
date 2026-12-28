@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import * as api from '../api/cases'
-import { subscribe, EVENTS } from '../api/realtime'
 import { useAuth } from '../auth/AuthContext'
 import { useQuery, useAction, useNow } from '../lib/hooks'
 import { setRailFocus } from '../lib/railFocus'
@@ -488,18 +487,6 @@ export default function CaseDetailPage() {
   const refreshCaseAndTimeline = async () => {
     await Promise.all([caseQ.reload?.(), tl.reload?.()])
   }
-
-  // Nieuwe berichten en opnieuw verbinden verversen de case en tijdlijn.
-  useEffect(() => {
-    return subscribe((name, payload) => {
-      if (
-        name === EVENTS.Reconnected ||
-        (name === EVENTS.MessageReceived && Number(payload?.caseId) === id)
-      ) {
-        void Promise.all([caseQ.reload?.(), tl.reload?.()])
-      }
-    })
-  }, [id, caseQ.reload, tl.reload])
 
   useEffect(() => {
     if (c) setRailFocus(c)

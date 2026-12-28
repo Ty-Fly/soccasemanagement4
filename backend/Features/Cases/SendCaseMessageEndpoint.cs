@@ -141,6 +141,17 @@ public static class SendCaseMessageEndpoint
                 createdAt = entry.CreatedAt
             };
 
+            // De klant krijgt alleen wat het portaal nodig heeft: geen naam of id van
+            // de behandelaar (het portaal toont "SOC"). De inhoud volgt via de tijdlijn.
+            var clientPayload = new
+            {
+                messageId = entry.Id,
+                caseId = targetCase.Id,
+                tenantId = targetCase.TenantId,
+                fromClient = isClient,
+                createdAt = entry.CreatedAt
+            };
+
             try
             {
                 await hub.Clients
@@ -154,7 +165,7 @@ public static class SendCaseMessageEndpoint
                     .Group(SocHub.TenantGroup(targetCase.TenantId))
                     .SendAsync(
                         SocHubEvents.MessageReceived,
-                        messagePayload,
+                        clientPayload,
                         ct);
 
                 // Alleen een nieuwe eerste SOC-reactie veroorzaakt dit event.

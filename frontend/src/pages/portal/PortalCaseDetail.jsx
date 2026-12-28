@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { getMyCase, getTimeline, sendMessage, downloadFile } from '../../api/cases'
-import { subscribe, EVENTS } from '../../api/realtime'
 import { useAuth } from '../../auth/AuthContext'
 import { useQuery, useAction } from '../../lib/hooks'
 import { NIST_STATUSES, formatDateTime, formatBytes } from '../../lib/format'
@@ -23,18 +22,6 @@ export default function PortalCaseDetail() {
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })
   }, [messages.length])
-
-  // US-27: ververs berichten wanneer het SOC of de klant een bericht verstuurt.
-  useEffect(() => {
-    return subscribe((name, payload) => {
-      if (
-        name === EVENTS.Reconnected ||
-        (name === EVENTS.MessageReceived && Number(payload?.caseId) === id)
-      ) {
-        void tl.reload?.()
-      }
-    })
-  }, [id, tl.reload])
 
   // US-01 AC 1: case van een andere klant geeft 404, zonder te bevestigen dat die bestaat
   if (c.error?.status === 404) return <Empty title="Incident niet gevonden">Controleer de link, of ga terug naar <Link to="/portal">uw incidenten</Link>.</Empty>
