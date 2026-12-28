@@ -1,13 +1,14 @@
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/AuthContext'
-import { getDb } from '../../api/mock/db'
+import { getMyTenant } from '../../api/cases'
+import { useQuery } from '../../lib/hooks'
 import { TenantLogo } from '../../components/ui'
 
 export default function PortalShell() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   // Alleen de eigen klant; nergens andere klantnamen (US-01 AC 3)
-  const tenant = getDb().tenants.find((t) => t.id === user.tenantId)
+  const { data: tenant } = useQuery(() => getMyTenant(), [user.tenantId], { events: ['__none__'] })
   return (
     <div className="portal-shell">
       <header className="portal-top">

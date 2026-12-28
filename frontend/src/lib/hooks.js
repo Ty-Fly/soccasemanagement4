@@ -17,7 +17,8 @@ export function useQuery(fetcher, deps = [], { events = [], pollMs = 0 } = {}) {
       const data = await fetcherRef.current()
       setState({ data, error: null, loading: false })
     } catch (error) {
-      setState((s) => ({ data: s.data, error, loading: false }))
+      // Een mislukte achtergrondverversing laat het scherm (en getypte tekst) staan
+      setState((s) => (silent && s.data ? { ...s, loading: false } : { data: s.data, error, loading: false }))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)

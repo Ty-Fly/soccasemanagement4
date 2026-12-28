@@ -77,9 +77,11 @@ function Chat({ caseItem, entries, userId, onRefresh }) {
   const end = useRef(null)
   const messages = entries.filter((e) => e.type === 'Message')
   const slaRunning = !caseItem.firstResponseAt
+
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' })
   }, [messages.length])
+
   return (
     <div className="stack">
       <div className="chat">
@@ -99,7 +101,9 @@ function Chat({ caseItem, entries, userId, onRefresh }) {
           const res = await action.run(() => api.sendMessage(caseItem.id, text))
           if (res) {
             setText('')
-            if (res.stoppedSla) toast({ title: 'SLA-timer gestopt', text: 'De eerste klantcommunicatie is vastgelegd.' })
+            if (res.slaStopped) {
+              toast({ title: 'SLA-timer gestopt', text: 'De eerste klantcommunicatie is vastgelegd.' })
+            }
             await onRefresh?.()
           }
         }}
@@ -162,7 +166,7 @@ function Playbook({ caseItem, readOnly, onRefresh }) {
                     <label htmlFor={`r-${d.id}`} className="small"><b>Waarom sla je deze stap over?</b> Minimaal 10 tekens; de reden komt in de tijdlijn.</label>
                     <textarea id={`r-${d.id}`} className="textarea" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
                     <div className="row">
-                      <button className="btn sm primary" disabled={action.pending}>Stap overslaan</button>
+                      <button className="btn sm primary" disabled={action.pending || reason.trim().length < 10}>Stap overslaan</button>
                       <button type="button" className="btn sm" onClick={() => { setSkipping(null); action.setError(null) }}>Annuleren</button>
                       <span className="small muted num">{reason.trim().length}/10</span>
                     </div>
@@ -470,15 +474,14 @@ export default function CaseDetailPage() {
   const id = Number(useParams().id)
   const { user } = useAuth()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || 'timeline'
+  const requestedTab = params.get('tab') || 'timeline'
+  const tab = requestedTab === 'chat' ? 'timeline' : requestedTab
   // US-25 & US-26: elke 3,5s verversen (< 5s) zodat nieuwe klantberichten en statuswijzigingen live doorkomen
   const caseQ = useQuery(() => api.getCase(id), [id], { pollMs: 3500 })
   const tl = useQuery(() => api.getTimeline(id), [id], { pollMs: 3500 })
   const colleagues = useQuery(() => api.listColleagues(), [])
   const action = useAction()
   const now = useNow()
-  const toast = useToast()
-  const seenClientMsgId = useRef(null)
   const c = caseQ.data
 
   const refreshCaseAndTimeline = async () => {
@@ -490,25 +493,6 @@ export default function CaseDetailPage() {
     return () => setRailFocus(null)
   }, [c])
 
-  // US-26: toon een toastmelding wanneer een nieuw bericht van de klant binnenkomt (vooral voor de behandelaar)
-  const clientMessages = (tl.data || []).filter((e) => e.type === 'Message' && e.direction === 'fromClient')
-  const latestClientMessage = clientMessages[clientMessages.length - 1]
-  useEffect(() => {
-    if (!latestClientMessage) return
-    if (seenClientMsgId.current === null) {
-      seenClientMsgId.current = latestClientMessage.id
-      return
-    }
-    if (latestClientMessage.id !== seenClientMsgId.current) {
-      seenClientMsgId.current = latestClientMessage.id
-      const isAssignee = c?.assignedToUserId === user?.userId
-      toast({
-        title: isAssignee ? 'Nieuw klantbericht voor jou als behandelaar' : 'Nieuw klantbericht op case',
-        text: `${latestClientMessage.authorName}: ${latestClientMessage.content}`,
-      })
-    }
-  }, [latestClientMessage, c?.assignedToUserId, user?.userId, toast])
-
   if (caseQ.error?.status === 404) return <Empty title="Case niet gevonden">Deze case bestaat niet of je hebt er geen toegang toe. <Link to="/cases">Terug naar cases</Link></Empty>
   if (caseQ.error) return <ErrorBox error={caseQ.error} />
   if (!c) return <Loading />
@@ -517,11 +501,12 @@ export default function CaseDetailPage() {
   const readOnly = closed || user.role === 'AccountManager'
   const entries = tl.data || []
   const sla = slaState(c, now)
-  const messages = entries.filter((e) => e.type === 'Message').length
   const isAssignee = c.assignedToUserId === user.userId
+  // US-26: alleen melden zolang het laatste bericht van de klant is, dus nog niet beantwoord
+  const latestMessage = entries.filter((e) => e.type === 'Message').at(-1)
+  const latestClientMessage = latestMessage?.direction === 'fromClient' ? latestMessage : null
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
-    { key: 'chat', label: 'Klantcontact', count: messages },
     ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
     { key: 'observables', label: 'Observables', count: c.observables.length },
     ...(c.files ? [{ key: 'files', label: 'Bestanden', count: c.files.length }] : []),
@@ -601,7 +586,7 @@ export default function CaseDetailPage() {
       </section>
 
       {/* US-26: zichtbare melding bij nieuw bericht van de klant */}
-      {latestClientMessage && (
+      {latestClientMessage && !closed && (
         <div className="alert-box warn" role="status">
           <strong>{isAssignee ? 'Melding voor behandelaar — nieuw klantbericht:' : 'Nieuw klantbericht op deze case:'}</strong>{' '}
           <span>
@@ -611,7 +596,7 @@ export default function CaseDetailPage() {
             type="button"
             className="btn sm"
             style={{ marginLeft: 8 }}
-            onClick={() => setParams({ tab: 'chat' }, { replace: true })}
+            onClick={() => document.getElementById('klantcontact')?.scrollIntoView({ block: 'start' })}
           >
             Naar klantcontact
           </button>
@@ -633,7 +618,6 @@ export default function CaseDetailPage() {
             </div>
             <div className="panel-body" role="tabpanel">
               {tab === 'timeline' && <Timeline caseId={c.id} entries={entries} onRefresh={refreshCaseAndTimeline} />}
-              {tab === 'chat' && <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'playbook' && c.playbook && <Playbook caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
               {tab === 'observables' && <Observables observables={c.observables} />}
               {tab === 'files' && c.files && <Files caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />}
@@ -642,6 +626,12 @@ export default function CaseDetailPage() {
           </section>
         </div>
         <aside className="case-side">
+          <section className="panel" id="klantcontact">
+            <div className="panel-head"><h2>Klantcontact</h2></div>
+            <div className="panel-body">
+              <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />
+            </div>
+          </section>
           <ClientContext tenant={c.tenant} />
           <TriageForm key={`${c.triage}|${c.classification}|${c.impact}|${c.status}`} caseItem={c} readOnly={readOnly} onRefresh={refreshCaseAndTimeline} />
           <section className="panel">

@@ -58,7 +58,7 @@ export default function PortalCaseDetail() {
       <section className="panel">
         <div className="panel-head"><h2>Voortgang</h2></div>
         <div className="panel-body">
-          <div className="progress-nist" aria-label={`Fase ${idx + 1} van 5: ${NIST_STATUSES[idx].label}`}>
+          <div className="progress-nist" aria-label={`Fase ${idx + 1} van 5: ${NIST_STATUSES[idx]?.label ?? 'Onbekend'}`}>
             {NIST_STATUSES.map((s, i) => (
               <div key={s.key} className={i < idx ? 'done' : i === idx ? 'current' : ''} aria-current={i === idx ? 'step' : undefined}>{s.label}</div>
             ))}

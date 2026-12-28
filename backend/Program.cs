@@ -17,7 +17,6 @@ using Microsoft.AspNetCore.Authorization;
 using backend.Features.Alerts;
 using backend.Services.MultiTenancy;
 using backend.Features.Cases;
-using backend.Features.Portal;
 using backend.Services.Ingest;
 using backend.Features.Authentication;
 using backend.Services.Authentication;
