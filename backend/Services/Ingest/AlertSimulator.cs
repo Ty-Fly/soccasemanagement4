@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using backend.Data;
 using backend.Models;
@@ -20,21 +21,60 @@ public sealed class AlertSimulator(
     ILogger<AlertSimulator> logger) : BackgroundService
 {
     // Type alert, OCSF-klasse en welke ernst erbij past (vaker genoemd = vaker gekozen)
-    private sealed record Template(string Type, int ClassUid, string ClassName, string Product, Alert.AlertSeverity[] Severities);
+    private sealed record Template(string Type, int ClassUid, string ClassName, string Product, Alert.AlertSeverity[] Severities,
+        Func<IngestObservableRequest[]> Observables);
 
     private static readonly Template[] Templates =
     [
-        new("Verdachte login vanuit het buitenland", 3002, "Authentication",     "Entra ID Protection",     [Medium, High, High, Critical]),
-        new("Mogelijke brute-force op VPN-gateway",  3002, "Authentication",     "FortiGate",               [Low, Medium, Medium, High]),
-        new("Malware gedetecteerd op werkplek",      2004, "Detection Finding",  "Defender for Endpoint",   [Medium, High, High, Critical]),
-        new("Ransomware-gedrag gedetecteerd",        2004, "Detection Finding",  "Defender for Endpoint",   [High, Critical, Critical]),
-        new("Phishingmail met verdachte link",       2004, "Detection Finding",  "Defender for Office 365", [Low, Medium, Medium, High]),
-        new("Verbinding met bekend C2-domein",       4001, "Network Activity",   "Elastic Security",        [High, High, Critical]),
-        new("PowerShell met versleuteld commando",   1007, "Process Activity",   "Sysmon",                  [Medium, High]),
-        new("Grote upload naar extern adres",        4001, "Network Activity",   "FortiGate",               [Low, Medium, High]),
-        new("Nieuw account in Domain Admins",        3001, "Account Change",     "Active Directory",        [High, Critical]),
-        new("Poortscan vanaf intern adres",          4001, "Network Activity",   "Elastic Security",        [Low, Low, Medium]),
+        new("Verdachte login vanuit het buitenland", 3002, "Authentication",     "Entra ID Protection",     [Medium, High, High, Critical],
+            () => [UserName(), Ip("src_endpoint.ip")]),
+        new("Mogelijke brute-force op VPN-gateway",  3002, "Authentication",     "FortiGate",               [Low, Medium, Medium, High],
+            () => [Ip("src_endpoint.ip"), UserName()]),
+        new("Malware gedetecteerd op werkplek",      2004, "Detection Finding",  "Defender for Endpoint",   [Medium, High, High, Critical],
+            () => [Hostname(), FileName("factuur.pdf.exe"), Sha256()]),
+        new("Ransomware-gedrag gedetecteerd",        2004, "Detection Finding",  "Defender for Endpoint",   [High, Critical, Critical],
+            () => [Hostname(), Sha256(), UserName()]),
+        new("Phishingmail met verdachte link",       2004, "Detection Finding",  "Defender for Office 365", [Low, Medium, Medium, High],
+            () => [Email(), Url()]),
+        new("Verbinding met bekend C2-domein",       4001, "Network Activity",   "Elastic Security",        [High, High, Critical],
+            () => [Hostname(), Domain(), Ip("dst_endpoint.ip")]),
+        new("PowerShell met versleuteld commando",   1007, "Process Activity",   "Sysmon",                  [Medium, High],
+            () => [Hostname(), Process("powershell.exe"), UserName()]),
+        new("Grote upload naar extern adres",        4001, "Network Activity",   "FortiGate",               [Low, Medium, High],
+            () => [Hostname(), Ip("dst_endpoint.ip")]),
+        new("Nieuw account in Domain Admins",        3001, "Account Change",     "Active Directory",        [High, Critical],
+            () => [UserName(), Hostname()]),
+        new("Poortscan vanaf intern adres",          4001, "Network Activity",   "Elastic Security",        [Low, Low, Medium],
+            () => [new("IP Address", $"10.0.{Random.Shared.Next(1, 20)}.{Random.Shared.Next(2, 250)}", "src_endpoint.ip")]),
     ];
+
+    // US-12: verzonnen indicatoren. IP-adressen en domeinen zijn gereserveerd voor voorbeelden en bestaan niet echt.
+    private static T Pick<T>(params T[] options) => options[Random.Shared.Next(options.Length)];
+
+    private static IngestObservableRequest Ip(string role) =>
+        new("IP Address", $"{Pick("203.0.113", "198.51.100")}.{Random.Shared.Next(1, 255)}", role);
+
+    private static IngestObservableRequest Domain() =>
+        new("Domain", Pick("update-check.example", "cdn-sync.example", "login-portaal.example"), "dst_endpoint.domain");
+
+    private static IngestObservableRequest Url() =>
+        new("URL String", $"https://{Pick("pakket-volgen.example", "factuur-inzien.example")}/login", "url.url_string");
+
+    private static IngestObservableRequest Hostname() =>
+        new("Hostname", $"WS-{Random.Shared.Next(100, 999)}", "device.hostname");
+
+    private static IngestObservableRequest UserName() =>
+        new("User Name", Pick("j.jansen", "p.devries", "m.bakker", "svc-backup"), "user.name");
+
+    private static IngestObservableRequest Email() =>
+        new("Email Address", Pick("administratie@factuur-inzien.example", "info@pakket-volgen.example"), "email.from");
+
+    private static IngestObservableRequest FileName(string name) => new("File Name", name, "file.name");
+
+    private static IngestObservableRequest Process(string name) => new("Process Name", name, "process.name");
+
+    private static IngestObservableRequest Sha256() =>
+        new("Hash", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(), "file.hashes.sha256");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -83,6 +123,7 @@ public sealed class AlertSimulator(
         var severity = template.Severities[Random.Shared.Next(template.Severities.Length)];
         var externalId = $"SIM-{Guid.NewGuid()}";
         var detectedAt = DateTime.UtcNow.AddSeconds(-Random.Shared.Next(5, 90));
+        var observables = template.Observables();
 
         // Originele payload zoals een bron die stuurt (OCSF-structuur), wordt bewaard in Alert.RawPayload
         var raw = JsonSerializer.SerializeToElement(new
@@ -93,11 +134,12 @@ public sealed class AlertSimulator(
             severity = severity.ToString(),
             time = new DateTimeOffset(detectedAt).ToUnixTimeMilliseconds(),
             metadata = new { uid = externalId, product = new { name = template.Product } },
-            finding_info = new { title = template.Type, uid = externalId }
+            finding_info = new { title = template.Type, uid = externalId },
+            observables = observables.Select(o => new { name = o.Role, type = o.Type, value = o.Value })
         });
 
         var request = new IngestAlertRequest(externalId, template.Type, severity, detectedAt, raw,
-            ClassUid: template.ClassUid, ClassName: template.ClassName);
+            Observables: [.. observables], ClassUid: template.ClassUid, ClassName: template.ClassName);
         var result = await ingest.IngestAsync(source.TenantId, source.Name, request, ct);
 
         logger.LogInformation("AlertSimulator: alert {AlertId} ({Severity}) voor tenant {TenantId}: {Type}",
