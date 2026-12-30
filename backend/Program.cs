@@ -261,9 +261,9 @@ app.MapGetCasesEndpoint();             // US-12/14
 app.MapGetCaseDetailEndpoints();
 app.MapCasePlaybookEndpoints();
 app.MapCaseFileEndpoints();
-app.MapPortalCaseEndpoints();
+app.MapPortalCaseEndpoints();          // US-25/26: klantportaal case-detail en tijdlijn
 app.MapGetCaseObservablesEndpoint();   // US-12
-app.MapSendCaseMessageEndpoint();      // US-14/27
+app.MapSendCaseMessageEndpoint();      // US-14/26/27
 app.MapRegisterUserEndpoint();        // US-02
 app.MapVerifyRegistrationEndpoint();  // US-02
 app.MapLoginUserEndpoint();           // US-02

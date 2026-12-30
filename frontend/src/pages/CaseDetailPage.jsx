@@ -1,5 +1,4 @@
-
-// Case-detail: US-11 t/m US-21 en US-27
+// Case-detail: US-11 t/m US-21, US-25/US-26 (live updates & melding klantbericht) en US-27
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import * as api from '../api/cases'
@@ -477,8 +476,9 @@ export default function CaseDetailPage() {
   const [params, setParams] = useSearchParams()
   const requestedTab = params.get('tab') || 'timeline'
   const tab = requestedTab === 'chat' ? 'timeline' : requestedTab
-  const caseQ = useQuery(() => api.getCase(id), [id])
-  const tl = useQuery(() => api.getTimeline(id), [id])
+  // US-25 & US-26: elke 3,5s verversen (< 5s) zodat nieuwe klantberichten en statuswijzigingen live doorkomen
+  const caseQ = useQuery(() => api.getCase(id), [id], { pollMs: 3500 })
+  const tl = useQuery(() => api.getTimeline(id), [id], { pollMs: 3500 })
   const colleagues = useQuery(() => api.listColleagues(), [])
   const action = useAction()
   const now = useNow()
@@ -501,6 +501,10 @@ export default function CaseDetailPage() {
   const readOnly = closed || user.role === 'AccountManager'
   const entries = tl.data || []
   const sla = slaState(c, now)
+  const isAssignee = c.assignedToUserId === user.userId
+  // US-26: alleen melden zolang het laatste bericht van de klant is, dus nog niet beantwoord
+  const latestMessage = entries.filter((e) => e.type === 'Message').at(-1)
+  const latestClientMessage = latestMessage?.direction === 'fromClient' ? latestMessage : null
   const tabs = [
     { key: 'timeline', label: 'Tijdlijn', count: entries.length },
     ...(c.playbook ? [{ key: 'playbook', label: 'Playbook' }] : []),
@@ -581,6 +585,24 @@ export default function CaseDetailPage() {
         </div>
       </section>
 
+      {/* US-26: zichtbare melding bij nieuw bericht van de klant */}
+      {latestClientMessage && !closed && (
+        <div className="alert-box warn" role="status">
+          <strong>{isAssignee ? 'Melding voor behandelaar — nieuw klantbericht:' : 'Nieuw klantbericht op deze case:'}</strong>{' '}
+          <span>
+            {latestClientMessage.authorName} ({formatDateTime(latestClientMessage.createdAt)}): “{latestClientMessage.content}”
+          </span>{' '}
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            onClick={() => document.getElementById('klantcontact')?.scrollIntoView({ block: 'start' })}
+          >
+            Naar klantcontact
+          </button>
+        </div>
+      )}
+
       <div className="case-layout">
         <div className="stack">
           <section className="panel">
@@ -604,7 +626,7 @@ export default function CaseDetailPage() {
           </section>
         </div>
         <aside className="case-side">
-          <section className="panel">
+          <section className="panel" id="klantcontact">
             <div className="panel-head"><h2>Klantcontact</h2></div>
             <div className="panel-body">
               <Chat caseItem={c} entries={entries} userId={user.userId} onRefresh={refreshCaseAndTimeline} />
