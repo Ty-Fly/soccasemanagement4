@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router'
 import { useAuth } from './auth/AuthContext'
+import { isLive } from './config'
 import AppShell from './components/AppShell'
 import RequireRole from './components/RequireRole'
 import LoginPage from './pages/LoginPage'
@@ -49,7 +50,7 @@ function App() {
       <Route element={guard('portal', <PortalShell />)}>
         <Route path="/portal" element={<PortalCasesPage />} />
         <Route path="/portal/cases/:id" element={<PortalCaseDetail />} />
-        <Route path="/portal/meldingen" element={<NotificationsPage />} />
+        {!isLive && <Route path="/portal/meldingen" element={<NotificationsPage />} />}
       </Route>
 
       <Route path="*" element={<Home />} />

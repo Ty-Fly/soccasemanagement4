@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../../auth/AuthContext'
 import { getMyTenant } from '../../api/cases'
+import { isLive } from '../../config'
 import { useQuery } from '../../lib/hooks'
 import { TenantLogo } from '../../components/ui'
 
@@ -22,7 +23,8 @@ export default function PortalShell() {
           </div>
           <nav aria-label="Portaalmenu">
             <NavLink to="/portal" end>Mijn incidenten</NavLink>
-            <NavLink to="/portal/meldingen">Meldingen</NavLink>
+            {/* US-28 heeft nog geen backend: alleen tonen in de demomodus */}
+            {!isLive && <NavLink to="/portal/meldingen">Meldingen</NavLink>}
           </nav>
           <div className="row" style={{ marginLeft: 'auto' }}>
             <span className="small">{user.name}</span>
