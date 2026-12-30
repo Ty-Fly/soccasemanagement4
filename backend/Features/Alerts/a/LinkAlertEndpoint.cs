@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using backend.Data;
 using backend.Hubs;
 using backend.Models;
+using backend.Services.Timeline;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,7 +52,8 @@ public static class LinkAlertEndpoint
         }).WithTags("Alerts");
 
         // AC 3: Case sluiten als false positive -> alle gekoppelde alerts krijgen die status ook
-        group.MapPatch("/cases/{id:int}/close-false-positive", async (int id, SocDbContext db, IHubContext<SocHub> hub) =>
+        group.MapPatch("/cases/{id:int}/close-false-positive", async (
+            int id, ClaimsPrincipal user, SocDbContext db, ITimelineService timeline, IHubContext<SocHub> hub) =>
         {
             var targetCase = await db.Cases.Include(c => c.Alerts).FirstOrDefaultAsync(c => c.Id == id);
             if (targetCase is null) return Results.NotFound();
@@ -67,10 +70,21 @@ public static class LinkAlertEndpoint
                 alert.ClosedAt = now;
             }
 
+            // US-17 AC 3: ook deze statuswijziging komt in de tijdlijn en in het klantportaal
+            timeline.Add(
+                targetCase,
+                TimelineEntry.EntryType.StatusChange,
+                "Case gesloten als false positive.",
+                authorUserId: int.TryParse(user.FindFirstValue("sub"), out var userId) ? userId : null,
+                isInternal: false);
+
             await db.SaveChangesAsync();
 
             await hub.Clients.Group(SocHub.EmployeesGroup)
                 .SendAsync(SocHubEvents.CaseClosed, new { caseId = targetCase.Id, isFalsePositive = true });
+
+            await hub.Clients.Group(SocHub.TenantGroup(targetCase.TenantId))
+                .SendAsync(SocHubEvents.CaseUpdated, new { caseId = targetCase.Id, status = targetCase.Status.ToString() });
 
             return Results.Ok(new { targetCase.Id, UpdatedAlerts = targetCase.Alerts.Count });
         }).WithTags("Cases");

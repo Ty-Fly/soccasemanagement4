@@ -17,7 +17,7 @@ for (const [seconds, level] of [[1801, 'ok'], [1800, 'warn'], [601, 'warn'], [59
   })
 }
 
-test('SLA stays orange at exactly ten minutes per US-14', { todo: 'Current implementation returns critical at this boundary' }, () => {
+test('SLA stays orange at exactly ten minutes per US-14', () => {
   assert.equal(slaState(caseItem, deadline - 600_000).level, 'warn')
 })
 

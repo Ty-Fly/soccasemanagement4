@@ -26,7 +26,7 @@ export function slaState(caseItem, now = Date.now()) {
   }
   const min = remainingMs / 60_000
   if (min > 30) return { level: 'ok', label: 'Op schema', clock: formatClock(remainingMs), detail: 'Resterend tot eerste klantcontact', remainingMs, stopped: false }
-  if (min > 10) return { level: 'warn', label: 'Let op', clock: formatClock(remainingMs), detail: 'Resterend tot eerste klantcontact', remainingMs, stopped: false }
+  if (min >= 10) return { level: 'warn', label: 'Let op', clock: formatClock(remainingMs), detail: 'Resterend tot eerste klantcontact', remainingMs, stopped: false }
   return { level: 'critical', label: 'Kritiek', clock: formatClock(remainingMs), detail: 'Resterend tot eerste klantcontact', remainingMs, stopped: false }
 }
 

@@ -18,6 +18,7 @@ using backend.Features.Alerts;
 using backend.Services.MultiTenancy;
 using backend.Features.Cases;
 using backend.Services.Ingest;
+using backend.Services.Json;
 using backend.Features.Authentication;
 using backend.Services.Authentication;
 using backend.Services.Accounts;
@@ -64,7 +65,11 @@ builder.Services.AddProblemDetails();
 
 // Enums als tekst in JSON ("Containment" i.p.v. 1)
 builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+{
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    // Tijden altijd als UTC versturen, zodat de SLA-timer in de browser klopt (US-14)
+    options.SerializerOptions.Converters.Add(new UtcDateTimeConverter());
+});
 
 // SignalR voor realtime updates (< 5 sec, NFR-03)
 builder.Services.AddSignalR();

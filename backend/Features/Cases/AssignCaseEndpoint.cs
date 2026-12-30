@@ -16,6 +16,16 @@ public static class AssignCaseEndpoint
     {
         var group = app.MapGroup("/api/cases").RequireAuthorization("EmployeeOnly").WithTags("Cases");
 
+        // Actieve medewerkers voor de keuzelijst bij overdragen: alleen id, naam en rol
+        group.MapGet("/colleagues", async (SocDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.Users
+                .AsNoTracking()
+                .Where(u => u.IsActive && u.Role != User.UserRole.Client)
+                .OrderBy(u => u.Name)
+                .Select(u => new { u.Id, u.Name, u.Role })
+                .ToListAsync(ct)))
+            .WithSummary("Haalt actieve collega's op om een case aan over te dragen (US-11)");
+
         // AC 1 & AC 2: Onverdeelde case oppakken door de ingelogde analist
         group.MapPatch("/{id:int}/claim", async (
             int id,

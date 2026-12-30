@@ -97,7 +97,9 @@ export async function getTimeline(caseId) {
   )
 }
 
+// GET /api/cases/colleagues (US-11)
 export async function listColleagues() {
+  if (isLive) return http('/api/cases/colleagues')
   await delay(40)
   return clone(getDb().users.filter((u) => u.role !== 'Client' && u.active))
 }
@@ -134,8 +136,9 @@ export async function assignCase(id, userId) {
   emit(EVENTS.CaseAssigned, { caseId: id, assignedToUserId: userId })
 }
 
-// Cases are still read from the mock store, so close them in that store too.
+// PATCH /api/cases/{id}/close-false-positive (US-09). In live-modus stuurt de backend het realtime-event.
 export async function closeCaseAsFalsePositive(id) {
+  if (isLive) return http(`/api/cases/${id}/close-false-positive`, { method: 'PATCH' })
   await delay()
   const user = assertEmployee()
   mutate((db) => {
@@ -180,7 +183,9 @@ export async function updateCaseDetails(id, { triage, classification, impact }) 
 }
 
 // US-17 AC 1–3: vaste volgorde, Containment vereist classificatie en impact
+// PATCH /api/cases/{id}/status. In live-modus stuurt de backend het realtime-event.
 export async function changeStatus(id, status) {
+  if (isLive) return http(`/api/cases/${id}/status`, { method: 'PATCH', body: { status } })
   await delay()
   const user = assertEmployee()
   mutate((db) => {

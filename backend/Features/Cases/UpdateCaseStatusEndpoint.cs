@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using backend.Data;
+using backend.Hubs;
 using backend.Models;
 using backend.Services.Timeline;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Features.Cases;
@@ -10,17 +12,6 @@ public static class UpdateCaseStatusEndpoint
 {
     // Verwachte body vanuit de frontend voor de nieuwe NIST-status (US-17)
     public sealed record UpdateCaseStatusRequest(string Status);
-
-    // Vaste NIST-volgorde voor de statusovergang van een case
-    private static readonly string[] NistOrder =
-    [
-        "Nieuw",
-        "Analyse",
-        "Containment",
-        "Eradication",
-        "Recovery",
-        "Gesloten"
-    ];
 
     public static void MapUpdateCaseStatusEndpoint(this IEndpointRouteBuilder app)
     {
@@ -33,6 +24,7 @@ public static class UpdateCaseStatusEndpoint
             ClaimsPrincipal user,
             SocDbContext db,
             ITimelineService timeline,
+            IHubContext<SocHub> hub,
             CancellationToken ct) =>
         {
             // Controleer of er een status is meegegeven
@@ -50,47 +42,42 @@ public static class UpdateCaseStatusEndpoint
                 return Results.NotFound(new { message = $"Case {id} niet gevonden." });
             }
 
-            // Bepaal huidige en gewenste positie in de NIST-volgorde
-            var currentStatus = targetCase.Status.ToString();
-            var fromIndex = Array.FindIndex(NistOrder, s => string.Equals(s, currentStatus, StringComparison.OrdinalIgnoreCase));
-            var toIndex = Array.FindIndex(NistOrder, s => string.Equals(s, targetStatus, StringComparison.OrdinalIgnoreCase));
-
-            if (toIndex < 0)
+            if (!Enum.GetNames<Case.CaseStatus>().Contains(targetStatus, StringComparer.OrdinalIgnoreCase))
             {
                 return Results.BadRequest(new { message = $"Onbekende NIST-status '{targetStatus}'." });
             }
 
-            // Vaste volgorde: alleen één stap vooruit is toegestaan
-            if (fromIndex >= 0 && toIndex != fromIndex + 1)
+            var newStatus = Enum.Parse<Case.CaseStatus>(targetStatus, ignoreCase: true);
+            var next = CaseStatusFlow.Next(targetCase.Status);
+
+            if (next is null)
             {
-                var nextExpected = fromIndex + 1 < NistOrder.Length ? NistOrder[fromIndex + 1] : "geen verdere stap";
+                return Results.Conflict(new { message = "Deze case is gesloten." });
+            }
+
+            // AC 1: vaste volgorde, alleen één stap vooruit is toegestaan
+            if (newStatus != next)
+            {
                 return Results.BadRequest(new
                 {
-                    message = $"Vanaf '{currentStatus}' kan de case alleen naar '{nextExpected}'."
+                    message = $"Vanaf '{CaseStatusFlow.Label(targetCase.Status)}' kan de case alleen naar '{CaseStatusFlow.Label(next.Value)}'."
                 });
             }
 
-            // Vanaf stap 1 (na 'Nieuw') zijn classificatie en impact verplicht
-            if (toIndex >= 1)
+            // AC 2: zonder classificatie en impact mag de case niet verder
+            var missing = CaseStatusFlow.MissingFields(targetCase.Classification, targetCase.Impact);
+            if (missing.Count > 0)
             {
-                var missing = new List<string>();
-                if (string.IsNullOrWhiteSpace(targetCase.Classification)) missing.Add("classificatie");
-                if (string.IsNullOrWhiteSpace(targetCase.Impact)) missing.Add("businessimpact");
-
-                if (missing.Count > 0)
+                return Results.BadRequest(new
                 {
-                    return Results.BadRequest(new
-                    {
-                        message = $"Vul eerst {string.Join(" en ", missing)} in voordat de case naar {targetStatus} gaat."
-                    });
-                }
+                    message = $"Vul eerst {string.Join(" en ", missing)} in voordat de case naar {CaseStatusFlow.Label(newStatus)} gaat."
+                });
             }
 
-            // Werk de status bij op de case (pas aan als Status een enum is: Enum.Parse<Case.CaseStatus>(targetStatus, true))
-            targetCase.Status = Enum.Parse<Case.CaseStatus>(NistOrder[toIndex], ignoreCase: true);
+            targetCase.Status = newStatus;
 
             // Zet ClosedAt wanneer de case wordt gesloten
-            if (string.Equals(NistOrder[toIndex], "Gesloten", StringComparison.OrdinalIgnoreCase))
+            if (newStatus == Case.CaseStatus.Gesloten)
             {
                 targetCase.ClosedAt = DateTime.UtcNow;
             }
@@ -102,15 +89,21 @@ public static class UpdateCaseStatusEndpoint
                 ? uid
                 : (int?)null;
 
-            // Leg de statuswijziging vast in de tijdlijn
+            // AC 3: vastleggen in de tijdlijn, ook zichtbaar voor de klant
             timeline.Add(
                 targetCase,
                 TimelineEntry.EntryType.StatusChange,
-                $"Status gewijzigd naar {NistOrder[toIndex]}.",
-                authorUserId: currentUserId);
+                $"Status gewijzigd naar {CaseStatusFlow.Label(newStatus)}.",
+                authorUserId: currentUserId,
+                isInternal: false);
 
             // Sla op in SQL Server
             await db.SaveChangesAsync(ct);
+
+            // AC 3 / US-25: binnen 5 seconden zichtbaar bij het SOC en bij de eigen klant
+            await hub.Clients
+                .Groups(SocHub.EmployeesGroup, SocHub.TenantGroup(targetCase.TenantId))
+                .SendAsync(SocHubEvents.CaseUpdated, new { caseId = targetCase.Id, status = newStatus.ToString() });
 
             return Results.Ok(new
             {
