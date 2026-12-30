@@ -78,6 +78,7 @@ builder.Services.AddSignalR();
 // Multitenancy services
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentTenant, CurrentTenant>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ClientNotFoundResultHandler>(); // US-01: 404 voor klanten
 
 // Gedeelde tijdlijn voor cases
 builder.Services.AddScoped<ITimelineService, TimelineService>();
