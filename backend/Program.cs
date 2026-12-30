@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.Authorization;
 using backend.Features.Alerts;
 using backend.Services.MultiTenancy;
 using backend.Features.Cases;
+using backend.Features.Stats;
 using backend.Services.Ingest;
 using backend.Services.Json;
 using backend.Features.Authentication;
@@ -277,5 +278,6 @@ app.MapIngestAlertEndpoint();         // US-05
 app.MapGetAlertsEndpoint();           // US-06
 app.MapUpdateCaseStatusEndpoint();    // US-17
 app.MapUpdateCaseDetailsEndpoint();   // US-17
+app.MapStatsEndpoints();              // US-30/31
 
 app.Run();
