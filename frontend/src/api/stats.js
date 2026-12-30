@@ -1,11 +1,15 @@
-// Dashboards: US-30 (security engineers) en US-31 (managers). Alleen mock, nog geen endpoints.
+// Dashboards: US-30 (security engineers) en US-31 (managers).
+import { isLive } from '../config'
+import { http } from './http'
 import { getDb, delay } from './mock/db'
 import { assertEmployee } from './mock/scope'
 
 const DAY = 86_400_000
 
+// GET /api/stats/engineering
 // US-30: per alerttype aantal, TP (gepromoveerd/gekoppeld), FP en % FP; slechtste regels bovenaan
 export async function engineerStats({ days = 30, tenantId = null } = {}) {
+  if (isLive) return http(`/api/stats/engineering?days=${days}${tenantId ? `&tenantId=${tenantId}` : ''}`)
   await delay()
   assertEmployee()
   const db = getDb()
@@ -39,8 +43,10 @@ function isoWeek(date) {
   return Math.ceil(((d - yearStart) / DAY + 1) / 7)
 }
 
+// GET /api/stats/management
 // US-31: behandeltijd per week, SLA per klant, open cases per analist
 export async function managerStats() {
+  if (isLive) return http('/api/stats/management')
   await delay()
   assertEmployee()
   const db = getDb()

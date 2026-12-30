@@ -8,7 +8,8 @@ import { formatDate } from '../lib/format'
 const nl = (n) => n.toLocaleString('nl-NL')
 
 export default function ManagementPage() {
-  const { data, error } = useQuery(() => managerStats(), [])
+  // AC 4: verversen bij elk realtime-event en elke 3,5s, want een SLA kan ook zonder event verlopen
+  const { data, error } = useQuery(() => managerStats(), [], { pollMs: 3500 })
   if (error) return <ErrorBox error={error} />
   if (!data) return <Loading />
   const maxHours = Math.max(1, ...data.handlingPerWeek.map((w) => w.avgHours))
@@ -24,7 +25,7 @@ export default function ManagementPage() {
 
       <div className="grid-4">
         <div className="panel kpi"><b>{nl(data.kpis.avgHandlingHours)} uur</b><span>gemiddelde behandeltijd, 8 weken</span></div>
-        <div className="panel kpi"><b>{data.kpis.slaPercentage}%</b><span>SLA's gehaald</span></div>
+        <div className="panel kpi"><b>{data.kpis.slaPercentage === null ? '–' : `${data.kpis.slaPercentage}%`}</b><span>SLA's gehaald</span></div>
         <div className="panel kpi"><b>{data.kpis.openCases}</b><span>open cases</span></div>
         <div className="panel kpi"><b>{data.kpis.unassigned}</b><span>nog niet opgepakt</span></div>
       </div>
@@ -33,6 +34,7 @@ export default function ManagementPage() {
         <section className="panel">
           <div className="panel-head"><h2>Gemiddelde behandeltijd per week</h2><span className="small muted">openen tot sluiten, in uren</span></div>
           <div className="panel-body">
+            {data.handlingPerWeek.length === 0 && <p className="muted">Nog geen gesloten cases in de afgelopen 8 weken.</p>}
             <div className="colchart" role="img" aria-label="Behandeltijd per week">
               {data.handlingPerWeek.map((w) => (
                 <div key={w.week} className="col" title={`${w.count} cases`}>
@@ -69,10 +71,10 @@ export default function ManagementPage() {
                 <tr key={t.tenantId}>
                   <td className="title-cell">{t.tenantName}</td>
                   <td>
-                    <div className="fp-meter">
+                    {t.percentage === null ? <span className="muted">Nog niet gemeten</span> : <div className="fp-meter">
                       <div className="bar-track"><div className={`bar-fill ${t.percentage >= 90 ? 'ok' : t.percentage >= 75 ? 'warn' : 'crit'}`} style={{ width: `${t.percentage}%` }} /></div>
                       <b className="num">{t.percentage}%</b>
-                    </div>
+                    </div>}
                   </td>
                   <td className="num">{t.measured}</td>
                   <td className="num">{data.incidentsPerTenant.find((i) => i.tenantName === t.tenantName)?.last30}</td>

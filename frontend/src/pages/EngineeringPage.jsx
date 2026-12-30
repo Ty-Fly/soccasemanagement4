@@ -44,6 +44,7 @@ export default function EngineeringPage() {
                   <tr><th>Alerttype</th><th>Bron</th><th className="num">Aantal</th><th className="num">True positive</th><th className="num">False positive</th><th>Aandeel false positive</th></tr>
                 </thead>
                 <tbody>
+                  {data.rows.length === 0 && <tr><td colSpan={6} className="muted">Geen alerts in deze periode.</td></tr>}
                   {data.rows.map((r) => (
                     <tr key={r.alertType}>
                       <td className="title-cell">{r.alertType}</td>
