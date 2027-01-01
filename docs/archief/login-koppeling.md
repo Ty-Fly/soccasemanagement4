@@ -1,3 +1,5 @@
+> **Archief.** Deze notitie beschrijft een eerdere stand van het project. De actuele uitleg staat in de README in de hoofdmap.
+
 # Login (branch `kuray/auth`) – bevindingen bij het koppelen van de frontend
 
 De frontend roept `POST /api/register`, `POST /api/register/verify` en `POST /api/login` aan met precies de

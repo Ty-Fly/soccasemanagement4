@@ -10,7 +10,7 @@ public sealed class Alert
         Linked
     }
 
-    // US-xx: ernst volgens de bron, zodat analisten kunnen prioriteren
+    // US-06: ernst volgens de bron, zodat analisten kunnen prioriteren
     public enum AlertSeverity
     {
         Low,

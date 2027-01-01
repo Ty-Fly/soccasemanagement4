@@ -46,7 +46,7 @@ builder.Services.AddSwaggerGen(options =>
         [new OpenApiSecuritySchemeReference("Bearer", document)] = []
     });
 
-    // US-xx: tweede "Authorize"-veld voor de API-key van externe bronnen
+    // US-05: tweede "Authorize"-veld voor de API-key van externe bronnen
     options.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
     {
         Type = SecuritySchemeType.ApiKey,
@@ -84,7 +84,7 @@ builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ClientNotFo
 builder.Services.AddScoped<ITimelineService, TimelineService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 
-// US-xx: ingest van alerts uit externe bronnen
+// US-05: ingest van alerts uit externe bronnen
 builder.Services.AddScoped<IIngestService, IngestService>();
 
 // US-05/06: alertsimulator, alleen in Development en alleen als "AlertSimulator:Enabled" true is
@@ -92,7 +92,7 @@ builder.Services.AddScoped<IIngestService, IngestService>();
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("AlertSimulator:Enabled"))
     builder.Services.AddHostedService<AlertSimulator>();
 
-// US-xx: CORS voor de frontend. SignalR vanuit de browser vereist een vaste origin + AllowCredentials
+// US-06: CORS voor de frontend. SignalR vanuit de browser vereist een vaste origin + AllowCredentials
 // (een wildcard * is niet toegestaan). Origin instelbaar via "Frontend:Origin" in appsettings.
 var frontendOrigin = builder.Configuration["Frontend:Origin"] ?? "http://localhost:5173";
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -185,7 +185,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
         };
     })
-    // US-xx: tweede scheme voor externe bronnen (header X-Api-Key). JWT blijft de standaard.
+    // US-05: tweede scheme voor externe bronnen (header X-Api-Key). JWT blijft de standaard.
     .AddScheme<AuthenticationSchemeOptions, IngestApiKeyHandler>(IngestApiKeyHandler.SchemeName, _ => { });
 
 // RBAC Policies (US-03)
@@ -208,7 +208,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("ClientOnly", policy =>
         policy.RequireRole(nameof(User.UserRole.Client)));
 
-    // US-xx: alleen API-keys, en alleen op ingest-endpoints.
+    // US-05: alleen API-keys, en alleen op ingest-endpoints.
     // Een JWT werkt hier niet, en een API-key werkt nergens anders.
     options.AddPolicy("IngestOnly", policy => policy
         .AddAuthenticationSchemes(IngestApiKeyHandler.SchemeName)
@@ -226,7 +226,7 @@ if (app.Environment.IsDevelopment())
     app.MapDevTokenEndpoint();
     app.MapMeEndpoint();
 
-    // US-xx: dev-testpagina voor SignalR op /dev/signalr-test.html
+    // US-06: dev-testpagina voor SignalR op /dev/signalr-test.html
     app.UseStaticFiles();
 
     // Database bijwerken en (als die leeg is) testdata toevoegen
@@ -236,7 +236,7 @@ if (app.Environment.IsDevelopment())
     {
         await db.Database.MigrateAsync();
         await DevDataSeeder.SeedAsync(db);
-        await DevDataSeeder.SeedIngestKeysAsync(db);   // US-xx
+        await DevDataSeeder.SeedIngestKeysAsync(db);   // US-05
     }
     catch (Exception ex)
     {
@@ -246,7 +246,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
-app.UseCors("Frontend");   // US-xx: vóór authenticatie
+app.UseCors("Frontend");   // US-06: vóór authenticatie
 app.UseRateLimiter();      // US-02: na routing, zodat de policy per endpoint werkt
 app.UseAuthentication();
 app.UseAuthorization();

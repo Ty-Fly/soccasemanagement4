@@ -1,3 +1,5 @@
+> **Archief.** Deze notitie beschrijft een eerdere stand van het project. De actuele uitleg staat in de README in de hoofdmap.
+
 # Integratie in `frontend-demo`
 
 Deze branch bevat de frontend-demo plus alle backend-features die klaar stonden. Het is bedoeld als één

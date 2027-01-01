@@ -9,10 +9,6 @@ export function currentUser() {
   return s
 }
 
-export function isClient() {
-  return currentUser().role === 'Client'
-}
-
 export function scoped(records) {
   const user = currentUser()
   if (user.role !== 'Client') return records

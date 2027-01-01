@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace backend.Services.Ingest;
 
 /// <summary>
-/// US-xx: authenticeert externe bronnen met de header X-Api-Key.
+/// US-05: authenticeert externe bronnen met de header X-Api-Key.
 /// Zet dezelfde claimnamen als de JWT ("sub", "name", "role", "tenant_id"),
 /// zodat ICurrentTenant en de policies gewoon werken.
 /// </summary>
