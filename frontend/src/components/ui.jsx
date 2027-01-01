@@ -1,5 +1,5 @@
 // Kleine herbruikbare onderdelen
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { SEVERITY_LABELS, ALERT_STATUS_LABELS, nistLabel } from '../lib/format'
 import { slaState } from '../lib/sla'
 import { useNow } from '../lib/hooks'
@@ -33,10 +33,14 @@ export function SlaChip({ caseItem }) {
 }
 
 export function TenantLogo({ tenant, size }) {
+  const [failedUrl, setFailedUrl] = useState(null)
   if (!tenant) return null
+  // US-13: zonder (werkend) logo tonen we de eerste letters van de klantnaam
+  const showLogo = tenant.logoUrl && tenant.logoUrl !== failedUrl
+  const initials = tenant.initials ?? (tenant.name ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
   return (
-    <span className={`tenant-logo ${size === 'sm' ? 'sm' : ''}`} style={{ background: tenant.color }} aria-hidden="true">
-      {tenant.initials}
+    <span className={`tenant-logo ${size === 'sm' ? 'sm' : ''}`} style={{ background: tenant.color ?? '#2F6FDB' }} aria-hidden="true">
+      {showLogo ? <img src={tenant.logoUrl} alt="" onError={() => setFailedUrl(tenant.logoUrl)} /> : initials}
     </span>
   )
 }

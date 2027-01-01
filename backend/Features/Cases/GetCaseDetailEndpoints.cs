@@ -45,7 +45,8 @@ public static class GetCaseDetailEndpoints
                     AssignedToName = c.AssignedToUser == null ? null : c.AssignedToUser.Name,
                     Tenant = db.Tenants
                         .Where(t => t.Id == c.TenantId)
-                        .Select(t => new { t.Id, t.Name })
+                        // US-13: klantcontext, alleen voor medewerkers
+                        .Select(t => new { t.Id, t.Name, t.LogoUrl, t.EnvironmentUrls, t.KeystoreReference })
                         .FirstOrDefault(),
                     Alerts = c.Alerts
                         .Where(a => a.TenantId == c.TenantId)

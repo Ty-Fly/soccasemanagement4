@@ -255,6 +255,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 /* ---------- Case-detail ---------- */
 .case-head { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: start; padding: 18px; }
 .tenant-logo { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 1.05rem; flex: none; }
+.tenant-logo img { width: 100%; height: 100%; border-radius: inherit; }
 .tenant-logo.sm { width: 28px; height: 28px; border-radius: 7px; font-size: 0.7rem; }
 .tenant-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .case-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
