@@ -88,6 +88,7 @@ node --test frontend/tests/*.test.js
 ```
 
 `TenantIsolationTests` controleert op ieder beveiligd endpoint dat klant A niets van klant B kan zien (US-01).
+`RoleAccessTests` controleert per rol welke endpoints zijn toegestaan (US-03).
 Voor de tests is geen SQL Server nodig.
 
 ## Branches
