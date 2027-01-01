@@ -13,6 +13,7 @@ function friendly(error, context) {
     return 'De backend is niet bereikbaar. Start de API (dotnet run --launch-profile https) of log in met een demo-account.'
   }
   if (error instanceof ApiError) {
+    if (error.status === 423) return 'Dit account is na 5 mislukte pogingen 15 minuten geblokkeerd. Probeer het later opnieuw.'
     if (error.status === 429) return 'Te veel pogingen. Wacht een minuut en probeer het opnieuw.'
     if (error.status === 400) return 'Controleer de invoer: een geldig e-mailadres en een code van 6 cijfers.'
     if (error.status === 409) return 'Tweestapsverificatie is voor dit account al ingesteld. Log gewoon in.'

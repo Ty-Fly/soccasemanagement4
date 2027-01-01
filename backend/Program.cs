@@ -122,6 +122,7 @@ builder.Services.AddSingleton(new JwtSettings
 });
 builder.Services.AddSingleton<JwtTokenGenerator>();
 builder.Services.AddScoped<TotpAuthenticator>();
+builder.Services.AddSingleton(new LoginLockout(TimeProvider.System)); // US-02: blokkade na 5 mislukte pogingen
 builder.Services.AddDataProtection();
 
 // US-02: maximaal 10 login-/registratiepogingen per minuut per IP-adres

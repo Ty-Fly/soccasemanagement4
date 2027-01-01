@@ -2,7 +2,6 @@ using System.Text;
 using backend.Data;
 using backend.Dtos.Authentication.Register;
 using backend.Services.Authentication;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -15,10 +14,11 @@ public static class RegisterUserEndpoint
 
     public static void MapRegisterUserEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/register", async Task<Results<Accepted<RegistrationSetupResponse>, BadRequest<ProblemDetails>, Conflict<ProblemDetails>, UnauthorizedHttpResult>> (
+        app.MapPost("/api/register", async Task<IResult> (
             RegisterRequest request,
             SocDbContext db,
             TotpAuthenticator totp,
+            LoginLockout lockout,
             CancellationToken cancellationToken) =>
         {
             if (Encoding.UTF8.GetByteCount(request.Password) > 72)
@@ -33,13 +33,18 @@ public static class RegisterUserEndpoint
 
             // Cleans up email (NFR-01) and looks up the user in the database
             var email = AuthenticationEndpointHelpers.NormalizeEmail(request.Email);
+            if (lockout.IsLocked(email))
+            {
+                return AuthenticationEndpointHelpers.AccountLocked();
+            }
+
             var user = await db.Users.SingleOrDefaultAsync(
                 user => user.Email == email,
                 cancellationToken);
 
             if (user is null || !user.IsActive || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
             if (user.TwoFactorEnabled)
@@ -101,6 +106,7 @@ public static class RegisterUserEndpoint
         .ProducesProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status409Conflict)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status423Locked)
         .RequireRateLimiting("authentication")
         .AllowAnonymous();
     }

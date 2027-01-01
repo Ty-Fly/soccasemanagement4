@@ -2,7 +2,6 @@ using System.Text;
 using backend.Data;
 using backend.Dtos.Authentication.Register;
 using backend.Services.Authentication;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,10 +11,11 @@ public static class VerifyRegistrationEndpoint
 {
     public static void MapVerifyRegistrationEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/register/verify", async Task<Results<NoContent, UnauthorizedHttpResult>> (
+        app.MapPost("/api/register/verify", async Task<IResult> (
             VerifyRegistrationRequest request,
             SocDbContext db,
             TotpAuthenticator totp,
+            LoginLockout lockout,
             CancellationToken cancellationToken) =>
         {
             if (Encoding.UTF8.GetByteCount(request.Password) > 72)
@@ -25,6 +25,11 @@ public static class VerifyRegistrationEndpoint
 
             // Cleans up email (NFR-01) and looks up the user in the database
             var email = AuthenticationEndpointHelpers.NormalizeEmail(request.Email);
+            if (lockout.IsLocked(email))
+            {
+                return AuthenticationEndpointHelpers.AccountLocked();
+            }
+
             var user = await db.Users.SingleOrDefaultAsync(
                 candidate => candidate.Email == email,
                 cancellationToken);
@@ -36,7 +41,7 @@ public static class VerifyRegistrationEndpoint
                 || user.TwoFactorSecretProtected is null
                 || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
             // Verify the TOTP code and update the last used counter if successful
@@ -44,7 +49,7 @@ public static class VerifyRegistrationEndpoint
             var counter = totp.FindMatchingCounter(secret, request.Code);
             if (counter is null)
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
             // Update the last used TOTP counter in the database, but only if it is greater than the previous one
@@ -70,6 +75,7 @@ public static class VerifyRegistrationEndpoint
         .WithDescription("Enables two-factor authentication after verifying the password and authenticator code.")
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status423Locked)
         .RequireRateLimiting("authentication")
         .AllowAnonymous();
     }

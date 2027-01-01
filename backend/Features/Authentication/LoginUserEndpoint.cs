@@ -2,7 +2,6 @@ using System.Text;
 using backend.Data;
 using backend.Dtos.Authentication.Login;
 using backend.Services.Authentication;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,11 +11,12 @@ public static class LoginUserEndpoint
 {
     public static void MapLoginUserEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/login", async Task<Results<Ok<LoginResponse>, UnauthorizedHttpResult>> (
+        app.MapPost("/api/login", async Task<IResult> (
             LoginRequest request,
             SocDbContext db,
             TotpAuthenticator totp,
             JwtTokenGenerator tokenGenerator,
+            LoginLockout lockout,
             CancellationToken cancellationToken) =>
         {
             if (Encoding.UTF8.GetByteCount(request.Password) > 72)
@@ -26,6 +26,11 @@ public static class LoginUserEndpoint
 
             // Cleans up email (NFR-01) and looks up the user in the database
             var email = AuthenticationEndpointHelpers.NormalizeEmail(request.Email);
+            if (lockout.IsLocked(email))
+            {
+                return AuthenticationEndpointHelpers.AccountLocked();
+            }
+
             var user = await db.Users.SingleOrDefaultAsync(
                 candidate => candidate.Email == email,
                 cancellationToken);
@@ -37,7 +42,7 @@ public static class LoginUserEndpoint
                 || !user.TwoFactorEnabled
                 || user.TwoFactorSecretProtected is null)
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
             // Verify the TOTP code and update the last used counter if successful
@@ -45,7 +50,7 @@ public static class LoginUserEndpoint
             var counter = totp.FindMatchingCounter(secret, request.Code);
             if (counter is null)
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
             // Update the last used TOTP counter in the database, but only if it is greater than the previous one
@@ -60,9 +65,10 @@ public static class LoginUserEndpoint
             // If the update did not affect exactly one row, it means the counter was not greater than the previous one
             if (updated != 1)
             {
-                return TypedResults.Unauthorized();
+                return AuthenticationEndpointHelpers.Fail(lockout, email);
             }
 
+            lockout.Reset(email);
             return TypedResults.Ok(new LoginResponse(tokenGenerator.GenerateToken(user)));
         })
         .WithName("LoginUser")
@@ -70,6 +76,7 @@ public static class LoginUserEndpoint
         .WithDescription("Issues an access token only after both the password and a fresh TOTP code are verified.")
         .Produces<LoginResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status423Locked)
         .RequireRateLimiting("authentication")
         .AllowAnonymous();
     }
